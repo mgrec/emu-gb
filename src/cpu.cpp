@@ -11,6 +11,29 @@ uint8_t Cpu::fetch() {
 }
 
 int Cpu::step() {
+    uint8_t pending = static_cast<uint8_t>(bus.read(0xFFFF) & bus.read(0xFF0F) & 0x1F);
+    if (halted) { // still asleep: time passes, nothing runs
+        if (pending == 0) {
+            return 4;
+        }
+        halted = false; // a bell rang: wake up
+    }
+
+    if (ime && pending != 0) {
+        for (int i = 0; i < 5; i++) {
+            if ((pending & (1 << i)) != 0) {
+                bus.write(0xFF0F, static_cast<uint8_t>(bus.read(0xFF0F) ^ (1 << i)));
+                ime = false;
+                push16(pc);
+                pc = static_cast<uint16_t>(0x40 + i * 8);
+                return 20;
+            }
+        }
+    }
+    if (ime_scheduled) { // an EI ran during the previous step:
+        ime = true;      // IME turns on now, after the instruction that followed it
+        ime_scheduled = false;
+    }
     uint8_t opcode = fetch();
 
     switch (opcode) {
@@ -472,6 +495,7 @@ int Cpu::step() {
 
         case 0xF3: // DI
             ime = false;
+            ime_scheduled = false;
             return 4;
         case 0xE0: { // LDH [a8], A
             uint8_t low = fetch();
@@ -639,8 +663,8 @@ int Cpu::step() {
             return 16;
 
         // --- EI: the mirror of DI --------------------------------------------
-        case 0xFB: // EI (on real hardware it takes effect one instruction later: step 4)
-            ime = true;
+        case 0xFB: // EI: interrupts on, after the next instruction.
+            ime_scheduled = true;
             return 4;
 
         case 0xB1: // OR C
@@ -974,6 +998,11 @@ int Cpu::step() {
             return 4;
         case 0x27: // DAA: turns A back into a decimal (BCD) number after ADD or SUB
             daa();
+            return 4;
+
+        case 0x76: // HALT
+
+            halted = true;
             return 4;
 
         default:
@@ -1359,6 +1388,7 @@ uint16_t Cpu::pop16() {
 }
 
 uint16_t Cpu::program_counter() const { return pc; }
+bool Cpu::is_halted() const { return halted; }
 
 std::string Cpu::state() const {
     return std::format(

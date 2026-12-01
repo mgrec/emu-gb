@@ -95,7 +95,7 @@ int main(int argc, char** argv) {
         }
         steps++;
         // An instruction that jumps to its own address will run forever: stop here
-        if (cpu.program_counter() == pc_before) {
+        if (!cpu.is_halted() && cpu.program_counter() == pc_before) {
             std::cout << std::format("Infinite loop at {:04X}: the program has ended\n", pc_before);
             break;
         }

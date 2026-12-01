@@ -9,6 +9,7 @@ public:
     int step();
     std::string state() const;
     uint16_t program_counter() const;
+    bool is_halted() const;
 
 private:
     uint8_t a = 0x01;
@@ -25,6 +26,8 @@ private:
     uint8_t fetch();
     uint16_t fetch16();
     bool ime = false;
+    bool ime_scheduled = false;
+    bool halted = false;
 
     // 16-bit register pairs, glued from two 8-bit registers (high, low)
     uint16_t bc() const;

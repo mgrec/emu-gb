@@ -25,12 +25,19 @@ This is a personal, non-commercial learning project. The goal is to understand h
   - [x] The stack: `CALL`, `RET`, `RETI`, `PUSH`, `POP`, `RST`
   - [x] Logic: `AND`, `OR`, `XOR`
   - [x] Arithmetic: `ADD`, `ADC`, `SUB`, `SBC`, `CP`, on 8 and 16 bits
-  - [x] Rotations and the rest: `RLCA`, `RRCA`, `RLA`, `RRA`, `DAA`, `CPL`, `SCF`, `CCF` (`HALT` and `STOP` come with the interrupts, step 4)
+  - [x] Rotations and the rest: `RLCA`, `RRCA`, `RLA`, `RRA`, `DAA`, `CPL`, `SCF`, `CCF` (`HALT` came with the interrupts, step 4; `STOP` is still to do)
   - [x] `CB` prefix: rotations, shifts, `SWAP`, `BIT`, `RES` and `SET`
   - [x] Blargg `cpu_instrs`: tests 01 and 03 to 11 print "Passed" through the serial port and match Gameboy Doctor (02 needs the interrupts, step 4)
 
-  **243 of 245** instructions written in the main table, and all 256 in the `CB` table.
-- [ ] **4. Timer and interrupts**: then `HALT`, `STOP` and Blargg's `02-interrupts`
+  **244 of 245** instructions written in the main table (only `STOP` is missing), and all 256 in the `CB` table.
+- [ ] **4. Timer and interrupts**
+  - [x] The CPU answers interrupts: IE (`FFFF`), IF (`FF0F`) and the five addresses `0040` to `0060`
+  - [x] `EI` takes effect after the next instruction
+  - [x] `HALT`: the CPU sleeps until an enabled interrupt is requested
+  - [ ] `Timer` class: the DIV counter
+  - [ ] TIMA, TMA and TAC, and the timer interrupt
+  - [ ] Plug the timer into the main loop
+  - [ ] Blargg `02-interrupts` passes (it stops at check #4 for now: the timer)
 - [ ] **5. PPU (graphics)**: background, window, sprites. Validated with `dmg-acid2`, then a real game.
 - [ ] **6. Memory bank controllers** (MBC1, MBC3, MBC5) and battery saves, up to Pokémon Red/Blue
 - [ ] **7. APU (sound)**

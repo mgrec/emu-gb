@@ -1034,3 +1034,66 @@ TEST_CASE("CPU: DAA turns A back into decimal") {
         CHECK(m.reg("A") == "42");
     }
 }
+
+// --- Interrupts ---------------------------------------------------------------
+
+TEST_CASE("CPU: an enabled and requested interrupt calls its address") {
+    // LD A,04 / LDH [FF],A (IE: timer) / LDH [0F],A (IF: timer rang) / EI / NOP / NOP
+    Machine m({0x3E, 0x04, 0xE0, 0xFF, 0xE0, 0x0F, 0xFB, 0x00, 0x00});
+    m.run(4); // up to EI
+    CHECK(m.run(1) == 4);
+    CHECK(m.reg("PC") == "0108"); // EI waits one instruction: the NOP still ran
+    CHECK(m.run(1) == 20);        // now the timer interrupt is answered
+    CHECK(m.reg("PC") == "0050");
+    CHECK(m.reg("SP") == "FFFC");
+    CHECK(m.bus.read(0xFFFD) == 0x01); // return address 0108
+    CHECK(m.bus.read(0xFFFC) == 0x08);
+    CHECK((m.bus.read(0xFF0F) & 0x04) == 0); // the request was cleared
+}
+
+TEST_CASE("CPU: no interrupt while IME is off") {
+    // LD A,04 / LDH [FF],A / LDH [0F],A / NOP / NOP: IME was never turned on
+    Machine m({0x3E, 0x04, 0xE0, 0xFF, 0xE0, 0x0F, 0x00, 0x00});
+    m.run(5);
+    CHECK(m.reg("PC") == "0108");
+}
+
+TEST_CASE("CPU: the lowest requested bit is answered first") {
+    // LD A,1F / LDH [FF],A / LD A,14 / LDH [0F],A (timer and joypad) / EI / NOP / NOP
+    Machine m({0x3E, 0x1F, 0xE0, 0xFF, 0x3E, 0x14, 0xE0, 0x0F, 0xFB, 0x00, 0x00});
+    m.run(6); // up to the NOP that follows EI
+    CHECK(m.run(1) == 20);
+    CHECK(m.reg("PC") == "0050");               // timer (bit 2) before joypad (bit 4)
+    CHECK((m.bus.read(0xFF0F) & 0x1F) == 0x10); // joypad still waiting
+}
+
+TEST_CASE("CPU: HALT sleeps until an enabled interrupt is requested") {
+    SUBCASE("nothing requested: the CPU stays asleep") {
+        Machine m({0x76, 0x00}); // HALT / NOP
+        CHECK(m.run(1) == 4);
+        CHECK(m.reg("PC") == "0101");
+        m.run(3);
+        CHECK(m.reg("PC") == "0101"); // still asleep, the NOP never runs
+    }
+    SUBCASE("IME on: it wakes up and answers the interrupt") {
+        // LD A,04 / LDH [FF],A / EI / HALT / then IF is set by hand below
+        Machine m({0x3E, 0x04, 0xE0, 0xFF, 0xFB, 0x76, 0x00});
+        m.run(4); // up to HALT
+        m.run(2);
+        CHECK(m.reg("PC") == "0106"); // asleep after HALT
+        m.bus.write(0xFF0F, 0x04);    // the timer rings
+        CHECK(m.run(1) == 20);
+        CHECK(m.reg("PC") == "0050");
+        CHECK(m.bus.read(0xFFFC) == 0x06); // it will return after the HALT
+    }
+    SUBCASE("IME off: it wakes up and simply goes on") {
+        // LD A,04 / LDH [FF],A / HALT / NOP / NOP
+        Machine m({0x3E, 0x04, 0xE0, 0xFF, 0x76, 0x00, 0x00});
+        m.run(3);
+        m.run(2);
+        CHECK(m.reg("PC") == "0105");
+        m.bus.write(0xFF0F, 0x04);
+        CHECK(m.run(1) == 4); // the NOP after HALT runs
+        CHECK(m.reg("PC") == "0106");
+    }
+}
