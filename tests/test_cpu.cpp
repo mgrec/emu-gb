@@ -253,3 +253,305 @@ TEST_CASE("CPU: INC [HL] increments a byte in memory") {
     CHECK(m.bus.read(0xC000) == 0x10);
     CHECK(m.reg("F") == "30"); // H C
 }
+
+// --- DEC instructions ---------------------------------------------------------
+
+TEST_CASE("CPU: DEC r sets Z, N and H, and keeps C") {
+    // F starts at B0: Z, H and C set.
+    SUBCASE("01 - 1 = 00: Z and N set") {
+        Machine m({0x3E, 0x01, 0x3D}); // LD A,01 / DEC A
+        m.run(1);
+        CHECK(m.run(1) == 4);
+        CHECK(m.reg("A") == "00");
+        CHECK(m.reg("F") == "D0"); // Z N C
+    }
+    SUBCASE("10 - 1 = 0F: H and N set") {
+        Machine m({0x06, 0x10, 0x05}); // LD B,10 / DEC B
+        m.run(2);
+        CHECK(m.reg("B") == "0F");
+        CHECK(m.reg("F") == "70"); // N H C
+    }
+    SUBCASE("05 - 1 = 04: only N set") {
+        Machine m({0x2E, 0x05, 0x2D}); // LD L,05 / DEC L
+        m.run(2);
+        CHECK(m.reg("L") == "04");
+        CHECK(m.reg("F") == "50"); // N C
+    }
+    SUBCASE("every DEC r opcode decrements its own register") {
+        // DEC B / DEC C / DEC D / DEC E / DEC H / DEC L / DEC A
+        Machine m({0x05, 0x0D, 0x15, 0x1D, 0x25, 0x2D, 0x3D});
+        m.run(7);
+        CHECK(m.reg("B") == "FF"); // 00 - 1 wraps to FF
+        CHECK(m.reg("C") == "12");
+        CHECK(m.reg("D") == "FF");
+        CHECK(m.reg("E") == "D7");
+        CHECK(m.reg("H") == "00");
+        CHECK(m.reg("L") == "4C");
+        CHECK(m.reg("A") == "00");
+    }
+}
+
+TEST_CASE("CPU: DEC [HL] decrements a byte in memory") {
+    // LD HL,C000 / LD [HL],10 / DEC [HL]
+    Machine m({0x21, 0x00, 0xC0, 0x36, 0x10, 0x35});
+    m.run(2);
+    CHECK(m.run(1) == 12);
+    CHECK(m.bus.read(0xC000) == 0x0F);
+    CHECK(m.reg("F") == "70"); // N H C
+}
+
+TEST_CASE("CPU: DEC rr decrements register pairs without touching the flags") {
+    // LD BC,0000 / DEC BC / LD HL,0100 / DEC HL / DEC SP
+    Machine m({0x01, 0x00, 0x00, 0x0B, 0x21, 0x00, 0x01, 0x2B, 0x3B});
+    m.run(1);
+    CHECK(m.run(1) == 8);
+    CHECK(m.reg("B") == "FF"); // 0000 - 1 wraps to FFFF
+    CHECK(m.reg("C") == "FF");
+    m.run(1);
+    CHECK(m.run(1) == 8);
+    CHECK(m.reg("H") == "00"); // 0100 - 1 = 00FF
+    CHECK(m.reg("L") == "FF");
+    CHECK(m.run(1) == 8);
+    CHECK(m.reg("SP") == "FFFD");
+    CHECK(m.reg("F") == "B0");
+}
+
+// --- More LD instructions -----------------------------------------------------
+
+TEST_CASE("CPU: LD with [HL-] moves HL back by one") {
+    // LD HL,C100 / LD A,77 / LD [HL-],A / LD [HL],55 / LD A,[HL-]
+    Machine m({0x21, 0x00, 0xC1, 0x3E, 0x77, 0x32, 0x36, 0x55, 0x3A});
+    m.run(2);
+    CHECK(m.run(1) == 8);
+    CHECK(m.bus.read(0xC100) == 0x77);
+    CHECK(m.reg("H") == "C0"); // C100 - 1 = C0FF
+    CHECK(m.reg("L") == "FF");
+    m.run(1);
+    CHECK(m.run(1) == 8);
+    CHECK(m.reg("A") == "55");
+    CHECK(m.reg("L") == "FE");
+}
+
+TEST_CASE("CPU: LD with a 16-bit address") {
+    // LD A,42 / LD [C123],A / LD A,00 / LD A,[C123]
+    // LD SP,BEEF / LD [C200],SP / LD HL,C0DE / LD SP,HL
+    Machine m({0x3E, 0x42, 0xEA, 0x23, 0xC1, 0x3E, 0x00, 0xFA, 0x23, 0xC1,
+               0x31, 0xEF, 0xBE, 0x08, 0x00, 0xC2, 0x21, 0xDE, 0xC0, 0xF9});
+    m.run(1);
+    CHECK(m.run(1) == 16);
+    CHECK(m.bus.read(0xC123) == 0x42);
+    m.run(1);
+    CHECK(m.run(1) == 16);
+    CHECK(m.reg("A") == "42");
+    m.run(1);
+    CHECK(m.run(1) == 20);
+    CHECK(m.bus.read(0xC200) == 0xEF); // low byte first
+    CHECK(m.bus.read(0xC201) == 0xBE);
+    m.run(1);
+    CHECK(m.run(1) == 8);
+    CHECK(m.reg("SP") == "C0DE");
+}
+
+// --- Jumps --------------------------------------------------------------------
+
+TEST_CASE("CPU: JR e8 jumps forward and backward") {
+    SUBCASE("forward") {
+        Machine m({0x18, 0x02, 0xD3, 0xD3, 0x00}); // JR +2, over the two end markers
+        CHECK(m.run(1) == 12);
+        CHECK(m.reg("PC") == "0104");
+        CHECK(m.run(1) == 4); // the NOP behind them
+    }
+    SUBCASE("backward") {
+        Machine m({0x00, 0x18, 0xFD}); // NOP / JR -3: back to the NOP
+        m.run(2);
+        CHECK(m.reg("PC") == "0100");
+    }
+}
+
+TEST_CASE("CPU: conditional jumps follow the Z and C flags") {
+    // At startup F is B0: Z and C are set.
+    SUBCASE("JR Z is taken when Z is set") {
+        Machine m({0x28, 0x02}); // JR Z, +2
+        CHECK(m.run(1) == 12);
+        CHECK(m.reg("PC") == "0104");
+    }
+    SUBCASE("JR Z is not taken when Z is clear") {
+        Machine m({0x3E, 0x02, 0x3D, 0x28, 0x02}); // LD A,02 / DEC A (Z clear) / JR Z, +2
+        m.run(2);
+        CHECK(m.run(1) == 8);
+        CHECK(m.reg("PC") == "0105");
+    }
+    SUBCASE("JR NC is not taken and JR C is taken when C is set") {
+        Machine m({0x30, 0x10, 0x38, 0x02}); // JR NC, +16 / JR C, +2
+        CHECK(m.run(1) == 8);
+        CHECK(m.reg("PC") == "0102");
+        CHECK(m.run(1) == 12);
+        CHECK(m.reg("PC") == "0106");
+    }
+    SUBCASE("JP NZ and JP NC are not taken, JP Z and JP C are") {
+        // JP NZ,0150 / JP NC,0150 / JP Z,0160
+        Machine m({0xC2, 0x50, 0x01, 0xD2, 0x50, 0x01, 0xCA, 0x60, 0x01});
+        CHECK(m.run(1) == 12);
+        CHECK(m.run(1) == 12);
+        CHECK(m.reg("PC") == "0106");
+        CHECK(m.run(1) == 16);
+        CHECK(m.reg("PC") == "0160");
+    }
+    SUBCASE("JP C is taken when C is set") {
+        Machine m({0xDA, 0x70, 0x01}); // JP C,0170
+        CHECK(m.run(1) == 16);
+        CHECK(m.reg("PC") == "0170");
+    }
+    SUBCASE("JP HL jumps to the address in HL") {
+        Machine m({0x21, 0x50, 0x01, 0xE9}); // LD HL,0150 / JP HL
+        m.run(1);
+        CHECK(m.run(1) == 4);
+        CHECK(m.reg("PC") == "0150");
+    }
+}
+
+// --- LDH: I/O registers at FF00 + offset --------------------------------------
+
+TEST_CASE("CPU: LDH reads and writes FF00 + an offset") {
+    // LD A,81 / LDH [02],A / LD A,00 / LDH A,[02]
+    // LD C,80 / LD A,3C / LDH [C],A / LD A,00 / LDH A,[C]
+    Machine m({0x3E, 0x81, 0xE0, 0x02, 0x3E, 0x00, 0xF0, 0x02, 0x0E, 0x80, 0x3E, 0x3C, 0xE2, 0x3E,
+               0x00, 0xF2});
+    m.run(1);
+    CHECK(m.run(1) == 12);
+    CHECK(m.bus.read(0xFF02) == 0x81); // serial control, an I/O register
+    m.run(1);
+    CHECK(m.run(1) == 12);
+    CHECK(m.reg("A") == "81");
+    m.run(2);
+    CHECK(m.run(1) == 8);
+    CHECK(m.bus.read(0xFF80) == 0x3C); // FF00 + 80: first HRAM byte
+    m.run(1);
+    CHECK(m.run(1) == 8);
+    CHECK(m.reg("A") == "3C");
+}
+
+TEST_CASE("CPU: LDH [a8] with FF reaches the IE register") {
+    // LD A,0D / LDH [FF],A: what Pokemon Red does to enable its interrupts
+    Machine m({0x3E, 0x0D, 0xE0, 0xFF});
+    m.run(2);
+    CHECK(m.bus.read(0xFFFF) == 0x0D);
+}
+
+TEST_CASE("CPU: DI disables interrupts and takes 4 cycles") {
+    Machine m({0xF3});
+    CHECK(m.run(1) == 4);
+}
+
+// --- The stack ----------------------------------------------------------------
+
+TEST_CASE("CPU: CALL pushes the return address and RET takes it back") {
+    // 0100: CALL 0110 / 0103: end marker / 0110: RET
+    std::vector<uint8_t> program = {0xCD, 0x10, 0x01, 0xD3};
+    program.resize(0x11);
+    program[0x10] = 0xC9;
+    Machine m(program);
+    CHECK(m.run(1) == 24);
+    CHECK(m.reg("PC") == "0110");
+    CHECK(m.reg("SP") == "FFFC");
+    CHECK(m.bus.read(0xFFFD) == 0x01); // return address 0103: high byte on top...
+    CHECK(m.bus.read(0xFFFC) == 0x03); // ...low byte at SP
+    CHECK(m.run(1) == 16);
+    CHECK(m.reg("PC") == "0103");
+    CHECK(m.reg("SP") == "FFFE");
+}
+
+TEST_CASE("CPU: PUSH and POP move register pairs through the stack") {
+    // LD BC,1234 / PUSH BC / POP DE / LD HL,ABCD / PUSH HL / POP BC
+    Machine m({0x01, 0x34, 0x12, 0xC5, 0xD1, 0x21, 0xCD, 0xAB, 0xE5, 0xC1});
+    m.run(1);
+    CHECK(m.run(1) == 16);
+    CHECK(m.reg("SP") == "FFFC");
+    CHECK(m.run(1) == 12);
+    CHECK(m.reg("D") == "12");
+    CHECK(m.reg("E") == "34");
+    CHECK(m.reg("SP") == "FFFE");
+    m.run(3);
+    CHECK(m.reg("B") == "AB");
+    CHECK(m.reg("C") == "CD");
+}
+
+TEST_CASE("CPU: POP AF keeps the low 4 bits of F at 0") {
+    // LD BC,12FF / PUSH BC / POP AF / PUSH AF / POP DE
+    Machine m({0x01, 0xFF, 0x12, 0xC5, 0xF1, 0xF5, 0xD1});
+    m.run(3);
+    CHECK(m.reg("A") == "12");
+    CHECK(m.reg("F") == "F0");
+    m.run(2);
+    CHECK(m.reg("D") == "12");
+    CHECK(m.reg("E") == "F0");
+}
+
+TEST_CASE("CPU: conditional CALL and RET follow the flags") {
+    // At startup F is B0: Z and C are set.
+    SUBCASE("CALL NZ and CALL NC are not taken") {
+        Machine m({0xC4, 0x50, 0x01, 0xD4, 0x50, 0x01}); // CALL NZ,0150 / CALL NC,0150
+        CHECK(m.run(1) == 12);
+        CHECK(m.run(1) == 12);
+        CHECK(m.reg("PC") == "0106");
+        CHECK(m.reg("SP") == "FFFE");
+    }
+    SUBCASE("CALL Z and CALL C are taken") {
+        Machine m({0xCC, 0x50, 0x01}); // CALL Z,0150
+        CHECK(m.run(1) == 24);
+        CHECK(m.reg("PC") == "0150");
+        CHECK(m.reg("SP") == "FFFC");
+        Machine m2({0xDC, 0x60, 0x01}); // CALL C,0160
+        CHECK(m2.run(1) == 24);
+        CHECK(m2.reg("PC") == "0160");
+    }
+    SUBCASE("RET NZ and RET NC are not taken, RET Z is") {
+        // 0100: CALL 0110 / 0110: RET NZ / RET NC / RET Z
+        std::vector<uint8_t> program = {0xCD, 0x10, 0x01};
+        program.resize(0x13);
+        program[0x10] = 0xC0;
+        program[0x11] = 0xD0;
+        program[0x12] = 0xC8;
+        Machine m(program);
+        m.run(1);
+        CHECK(m.run(1) == 8);
+        CHECK(m.run(1) == 8);
+        CHECK(m.run(1) == 20);
+        CHECK(m.reg("PC") == "0103");
+        CHECK(m.reg("SP") == "FFFE");
+    }
+    SUBCASE("RET C is taken") {
+        std::vector<uint8_t> program = {0xCD, 0x10, 0x01};
+        program.resize(0x11);
+        program[0x10] = 0xD8; // RET C
+        Machine m(program);
+        m.run(1);
+        CHECK(m.run(1) == 20);
+        CHECK(m.reg("PC") == "0103");
+    }
+}
+
+TEST_CASE("CPU: RST calls a fixed address") {
+    const uint8_t opcodes[8] = {0xC7, 0xCF, 0xD7, 0xDF, 0xE7, 0xEF, 0xF7, 0xFF};
+    for (int i = 0; i < 8; i++) {
+        CAPTURE(i);
+        Machine m({opcodes[i]});
+        CHECK(m.run(1) == 16);
+        uint16_t expected = static_cast<uint16_t>(i * 8);
+        CHECK(std::stoi(m.reg("PC"), nullptr, 16) == expected);
+        CHECK(m.bus.read(0xFFFC) == 0x01); // return address 0101
+        CHECK(m.bus.read(0xFFFD) == 0x01);
+    }
+}
+
+TEST_CASE("CPU: RETI returns like RET, EI takes 4 cycles") {
+    // 0100: CALL 0110 / 0103: EI / 0110: RETI
+    std::vector<uint8_t> program = {0xCD, 0x10, 0x01, 0xFB};
+    program.resize(0x11);
+    program[0x10] = 0xD9;
+    Machine m(program);
+    m.run(1);
+    CHECK(m.run(1) == 16);
+    CHECK(m.reg("PC") == "0103");
+    CHECK(m.run(1) == 4);
+}

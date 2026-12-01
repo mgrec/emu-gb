@@ -53,8 +53,19 @@ int Cpu::step() {
                 f = f | 0x20;
             }
             return 4;
+        case 0x0D: // DEC C
+            c--;
+            f = f & 0x10;
+            if (c == 0) {
+                f = f | 0x80;
+            }
+            if ((c & 0x0F) == 0x0F) {
+                f = f | 0x20;
+            }
+            f = f | 0x40;
+            return 4;
 
-        // --- LD rr, n16: load a 16-bit value into a register pair -----------
+            // --- LD rr, n16: load a 16-bit value into a register pair -----------
         case 0x01: // LD BC, n16
             c = fetch();
             b = fetch();
@@ -63,7 +74,7 @@ int Cpu::step() {
             sp = fetch16();
             return 12;
 
-        // --- LD between A and memory pointed by a pair ---------------------
+            // --- LD between A and memory pointed by a pair ---------------------
         case 0x02: // LD [BC], A
             bus.write(bc(), a);
             return 8;
@@ -78,7 +89,7 @@ int Cpu::step() {
             set_hl(static_cast<uint16_t>(hl() + 1));
             return 8;
 
-        // --- INC rr: 16-bit increment, no flags ----------------------------
+            // --- INC rr: 16-bit increment, no flags ----------------------------
         case 0x03: // INC BC
             set_bc(static_cast<uint16_t>(bc() + 1));
             return 8;
@@ -92,7 +103,7 @@ int Cpu::step() {
             sp++;
             return 8;
 
-        // --- INC r: 8-bit increment, flags Z 0 H - -------------------------
+            // --- INC r: 8-bit increment, flags Z 0 H - -------------------------
         case 0x04: // INC B
             b = inc8(b);
             return 4;
@@ -115,7 +126,7 @@ int Cpu::step() {
             bus.write(hl(), inc8(bus.read(hl())));
             return 12;
 
-        // --- LD r, n8: load an 8-bit value ---------------------------------
+            // --- LD r, n8: load an 8-bit value ---------------------------------
         case 0x06: // LD B, n8
             b = fetch();
             return 8;
@@ -138,7 +149,7 @@ int Cpu::step() {
             bus.write(hl(), fetch());
             return 12;
 
-        // --- LD r, r': copy between registers and [HL] (0x40-0x7F) ---------
+            // --- LD r, r': copy between registers and [HL] (0x40-0x7F) ---------
         case 0x40: // LD B, B (does nothing)
             return 4;
         case 0x41: // LD B, C
@@ -326,6 +337,312 @@ int Cpu::step() {
             }
             return 8;
         }
+
+        // --- DEC r: 8-bit decrement, flags Z 1 H - ---------------------------
+        case 0x05: // DEC B
+            b = dec8(b);
+            return 4;
+        case 0x15: // DEC D
+            d = dec8(d);
+            return 4;
+        case 0x1D: // DEC E
+            e = dec8(e);
+            return 4;
+        case 0x25: // DEC H
+            h = dec8(h);
+            return 4;
+        case 0x2D: // DEC L
+            l = dec8(l);
+            return 4;
+        case 0x3D: // DEC A
+            a = dec8(a);
+            return 4;
+        case 0x35: // DEC [HL]
+            bus.write(hl(), dec8(bus.read(hl())));
+            return 12;
+
+            // --- DEC rr: 16-bit decrement, no flags ------------------------------
+        case 0x0B: // DEC BC
+            set_bc(static_cast<uint16_t>(bc() - 1));
+            return 8;
+        case 0x1B: // DEC DE
+            set_de(static_cast<uint16_t>(de() - 1));
+            return 8;
+        case 0x2B: // DEC HL
+            set_hl(static_cast<uint16_t>(hl() - 1));
+            return 8;
+        case 0x3B: // DEC SP
+            sp--;
+            return 8;
+
+            // --- LD with [HL-]: read or write, then HL goes back by one ----------
+        case 0x32: // LD [HL-], A
+            bus.write(hl(), a);
+            set_hl(static_cast<uint16_t>(hl() - 1));
+            return 8;
+        case 0x3A: // LD A, [HL-]
+            a = bus.read(hl());
+            set_hl(static_cast<uint16_t>(hl() - 1));
+            return 8;
+
+            // --- LD with a 16-bit address written after the opcode --------------
+        case 0xEA: // LD [a16], A
+            bus.write(fetch16(), a);
+            return 16;
+        case 0xFA: // LD A, [a16]
+            a = bus.read(fetch16());
+            return 16;
+        case 0x08: { // LD [a16], SP: little-endian, low byte first
+            uint16_t address = fetch16();
+            bus.write(address, static_cast<uint8_t>(sp & 0xFF));
+            bus.write(static_cast<uint16_t>(address + 1), static_cast<uint8_t>(sp >> 8));
+            return 20;
+        }
+        case 0xF9: // LD SP, HL
+            sp = hl();
+            return 8;
+
+            // --- Relative jumps: the other conditions of JR NZ -------------------
+        case 0x18: { // JR e8: always jumps
+            int8_t offset = static_cast<int8_t>(fetch());
+            pc = static_cast<uint16_t>(pc + offset);
+            return 12;
+        }
+        case 0x28: { // JR Z, e8: jumps if Z is set
+            int8_t offset = static_cast<int8_t>(fetch());
+            if ((f & 0x80) != 0) {
+                pc = static_cast<uint16_t>(pc + offset);
+                return 12;
+            }
+            return 8;
+        }
+        case 0x30: { // JR NC, e8: jumps if C is clear
+            int8_t offset = static_cast<int8_t>(fetch());
+            if ((f & 0x10) == 0) {
+                pc = static_cast<uint16_t>(pc + offset);
+                return 12;
+            }
+            return 8;
+        }
+        case 0x38: { // JR C, e8: jumps if C is set
+            int8_t offset = static_cast<int8_t>(fetch());
+            if ((f & 0x10) != 0) {
+                pc = static_cast<uint16_t>(pc + offset);
+                return 12;
+            }
+            return 8;
+        }
+
+        // --- Absolute jumps: the conditions of JP ----------------------------
+        case 0xC2: { // JP NZ, a16
+            uint16_t address = fetch16();
+            if ((f & 0x80) == 0) {
+                pc = address;
+                return 16;
+            }
+            return 12;
+        }
+        case 0xCA: { // JP Z, a16
+            uint16_t address = fetch16();
+            if ((f & 0x80) != 0) {
+                pc = address;
+                return 16;
+            }
+            return 12;
+        }
+        case 0xD2: { // JP NC, a16
+            uint16_t address = fetch16();
+            if ((f & 0x10) == 0) {
+                pc = address;
+                return 16;
+            }
+            return 12;
+        }
+        case 0xDA: { // JP C, a16
+            uint16_t address = fetch16();
+            if ((f & 0x10) != 0) {
+                pc = address;
+                return 16;
+            }
+            return 12;
+        }
+        case 0xE9: // JP HL
+            pc = hl();
+            return 4;
+
+        case 0xF3: // DI
+            ime = false;
+            return 4;
+        case 0xE0: { // LDH [a8], A
+            uint8_t low = fetch();
+            uint16_t address = static_cast<uint16_t>(0xFF00 + low);
+            bus.write(address, a);
+            return 12;
+        }
+
+        // --- LDH family: I/O registers at FF00 + a small offset -------------
+        case 0xF0: { // LDH A, [a8]
+            uint8_t low = fetch();
+            a = bus.read(static_cast<uint16_t>(0xFF00 + low));
+            return 12;
+        }
+        case 0xE2: // LDH [C], A: the offset is in register C
+            bus.write(static_cast<uint16_t>(0xFF00 + c), a);
+            return 8;
+        case 0xF2: // LDH A, [C]
+            a = bus.read(static_cast<uint16_t>(0xFF00 + c));
+            return 8;
+        case 0xCD: { // CALL A16
+            uint16_t address = fetch16();
+            sp--;
+            bus.write(sp, static_cast<uint8_t>(pc >> 8));
+            sp--;
+            bus.write(sp, static_cast<uint8_t>(pc & 0xFF));
+            pc = address;
+            return 24;
+        }
+        case 0xC9: { // RET
+            uint8_t low = bus.read(sp);
+            sp++;
+            uint8_t high = bus.read(sp);
+            sp++;
+            pc = static_cast<uint16_t>((high << 8) | low);
+            return 16;
+        }
+
+        // --- PUSH / POP: put a register pair on the stack, take it back ------
+        case 0xC5: // PUSH BC
+            push16(bc());
+            return 16;
+        case 0xD5: // PUSH DE
+            push16(de());
+            return 16;
+        case 0xE5: // PUSH HL
+            push16(hl());
+            return 16;
+        case 0xF5: // PUSH AF
+            push16(af());
+            return 16;
+        case 0xC1: // POP BC
+            set_bc(pop16());
+            return 12;
+        case 0xD1: // POP DE
+            set_de(pop16());
+            return 12;
+        case 0xE1: // POP HL
+            set_hl(pop16());
+            return 12;
+        case 0xF1: // POP AF: the low 4 bits of F stay 0
+            set_af(pop16());
+            return 12;
+
+        // --- Conditional CALL: the conditions of JP, with the push of CALL --
+        case 0xC4: { // CALL NZ, a16
+            uint16_t address = fetch16();
+            if ((f & 0x80) == 0) {
+                push16(pc);
+                pc = address;
+                return 24;
+            }
+            return 12;
+        }
+        case 0xCC: { // CALL Z, a16
+            uint16_t address = fetch16();
+            if ((f & 0x80) != 0) {
+                push16(pc);
+                pc = address;
+                return 24;
+            }
+            return 12;
+        }
+        case 0xD4: { // CALL NC, a16
+            uint16_t address = fetch16();
+            if ((f & 0x10) == 0) {
+                push16(pc);
+                pc = address;
+                return 24;
+            }
+            return 12;
+        }
+        case 0xDC: { // CALL C, a16
+            uint16_t address = fetch16();
+            if ((f & 0x10) != 0) {
+                push16(pc);
+                pc = address;
+                return 24;
+            }
+            return 12;
+        }
+
+        // --- Conditional RET -------------------------------------------------
+        case 0xC0: // RET NZ
+            if ((f & 0x80) == 0) {
+                pc = pop16();
+                return 20;
+            }
+            return 8;
+        case 0xC8: // RET Z
+            if ((f & 0x80) != 0) {
+                pc = pop16();
+                return 20;
+            }
+            return 8;
+        case 0xD0: // RET NC
+            if ((f & 0x10) == 0) {
+                pc = pop16();
+                return 20;
+            }
+            return 8;
+        case 0xD8: // RET C
+            if ((f & 0x10) != 0) {
+                pc = pop16();
+                return 20;
+            }
+            return 8;
+        case 0xD9: // RETI: RET, then interrupts on again
+            pc = pop16();
+            ime = true;
+            return 16;
+
+        // --- RST: a 1-byte CALL to a fixed address ---------------------------
+        case 0xC7: // RST $00
+            push16(pc);
+            pc = 0x0000;
+            return 16;
+        case 0xCF: // RST $08
+            push16(pc);
+            pc = 0x0008;
+            return 16;
+        case 0xD7: // RST $10
+            push16(pc);
+            pc = 0x0010;
+            return 16;
+        case 0xDF: // RST $18
+            push16(pc);
+            pc = 0x0018;
+            return 16;
+        case 0xE7: // RST $20
+            push16(pc);
+            pc = 0x0020;
+            return 16;
+        case 0xEF: // RST $28
+            push16(pc);
+            pc = 0x0028;
+            return 16;
+        case 0xF7: // RST $30
+            push16(pc);
+            pc = 0x0030;
+            return 16;
+        case 0xFF: // RST $38
+            push16(pc);
+            pc = 0x0038;
+            return 16;
+
+        // --- EI: the mirror of DI --------------------------------------------
+        case 0xFB: // EI (on real hardware it takes effect one instruction later: step 4)
+            ime = true;
+            return 4;
+
         default:
             std::cerr << std::format("Unknown opcode {:02X} at {:04X}\n", opcode, pc - 1);
             return 0;
@@ -368,6 +685,43 @@ uint8_t Cpu::inc8(uint8_t value) {
         f = f | 0x20; // H: the low 4 bits overflowed
     }
     return result;
+}
+
+uint8_t Cpu::dec8(uint8_t value) {
+    uint8_t result = static_cast<uint8_t>(value - 1);
+    f = f & 0x10; // clear Z, N, H; keep C
+    if (result == 0) {
+        f = f | 0x80; // Z: the result is 0
+    }
+    f = f | 0x40; // N: it is a subtraction
+    if ((result & 0x0F) == 0x0F) {
+        f = f | 0x20; // H: the low 4 bits borrowed (0 became F)
+    }
+    return result;
+}
+
+uint16_t Cpu::af() const { return static_cast<uint16_t>((a << 8) | f); }
+
+void Cpu::set_af(uint16_t value) {
+    a = static_cast<uint8_t>(value >> 8);
+    f = static_cast<uint8_t>(value & 0xF0); // the low 4 bits of F do not exist
+}
+
+// Same steps as CALL: high byte first, at the lower address each time
+void Cpu::push16(uint16_t value) {
+    sp--;
+    bus.write(sp, static_cast<uint8_t>(value >> 8));
+    sp--;
+    bus.write(sp, static_cast<uint8_t>(value & 0xFF));
+}
+
+// Same steps as RET: low byte first, SP goes back up
+uint16_t Cpu::pop16() {
+    uint8_t low = bus.read(sp);
+    sp++;
+    uint8_t high = bus.read(sp);
+    sp++;
+    return static_cast<uint16_t>((high << 8) | low);
 }
 
 std::string Cpu::state() const {

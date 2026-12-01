@@ -23,6 +23,7 @@ private:
     Bus& bus;
     uint8_t fetch();
     uint16_t fetch16();
+    bool ime = false;
 
     // 16-bit register pairs, glued from two 8-bit registers (high, low)
     uint16_t bc() const;
@@ -34,4 +35,15 @@ private:
 
     // INC on an 8-bit value: returns value + 1 and sets the flags (Z 0 H -)
     uint8_t inc8(uint8_t value);
+    // DEC on an 8-bit value: returns value - 1 and sets the flags (Z 1 H -)
+    uint8_t dec8(uint8_t value);
+
+    // AF pair: A is the high byte, F the low byte (its low 4 bits are always 0)
+    uint16_t af() const;
+    void set_af(uint16_t value);
+
+    // The stack: push16 puts a 16-bit value on top (SP goes down by 2),
+    // pop16 takes the value on top back (SP goes up by 2)
+    void push16(uint16_t value);
+    uint16_t pop16();
 };
