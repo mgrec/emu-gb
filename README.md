@@ -26,10 +26,10 @@ This is a personal, non-commercial learning project. The goal is to understand h
   - [x] Logic: `AND`, `OR`, `XOR`
   - [x] Arithmetic: `ADD`, `ADC`, `SUB`, `SBC`, `CP`, on 8 and 16 bits
   - [x] Rotations and the rest: `RLCA`, `RRCA`, `RLA`, `RRA`, `DAA`, `CPL`, `SCF`, `CCF` (`HALT` and `STOP` come with the interrupts, step 4)
-  - [ ] `CB` prefix: rotations, shifts, `SWAP`, `RES` and `SET` done, `BIT` to do
-  - [ ] Blargg `cpu_instrs`: tests 01 and 03 to 09 run to their end and match Gameboy Doctor; 10 and 11 need `BIT`, 02 needs the interrupts
+  - [x] `CB` prefix: rotations, shifts, `SWAP`, `BIT`, `RES` and `SET`
+  - [ ] Blargg `cpu_instrs`: tests 01 and 03 to 11 pass (they print "Passed" on the serial port and match Gameboy Doctor); 02 needs the interrupts, step 4. Still to do: show the serial output in the emulator
 
-  **243 of 245** instructions written in the main table, and 192 of 256 in the `CB` table.
+  **243 of 245** instructions written in the main table, and all 256 in the `CB` table.
 - [ ] **4. Timer and interrupts**
 - [ ] **5. PPU (graphics)**: background, window, sprites. Validated with `dmg-acid2`, then a real game.
 - [ ] **6. Memory bank controllers** (MBC1, MBC3, MBC5) and battery saves, up to Pokémon Red/Blue

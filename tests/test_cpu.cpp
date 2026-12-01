@@ -925,9 +925,30 @@ TEST_CASE("CPU: CB on [HL] reads and writes memory in 16 cycles") {
     CHECK(m.bus.read(0xC000) == 0x82);
 }
 
-TEST_CASE("CPU: CB BIT is not written yet") {
-    Machine m({0xCB, 0x40}); // BIT 0,B
-    CHECK(m.run(1) == 0);
+TEST_CASE("CPU: CB BIT tests one bit of every operand") {
+    const std::string names[8] = {"B", "C", "D", "E", "H", "L", "[HL]", "A"};
+    for (int operand = 0; operand < 8; operand++) {
+        for (int bit = 0; bit < 8; bit++) {
+            CAPTURE(operand);
+            CAPTURE(bit);
+            uint8_t bit_opcode = static_cast<uint8_t>(0x40 | (bit << 3) | operand);
+            // Every register and [HL] hold 0x55 = 0101 0101: even bits on, odd bits off.
+            // LD B..L,55 / LD A,55 / LD HL,C000 for [HL] / LD [HL],55 / BIT
+            std::vector<uint8_t> program;
+            if (operand == 6) {
+                program = {0x21, 0x00, 0xC0, 0x36, 0x55, 0xCB, bit_opcode};
+            } else {
+                uint8_t load = static_cast<uint8_t>(0x06 | (operand << 3)); // LD r,n8
+                program = {load, 0x55, 0xCB, bit_opcode};
+            }
+            Machine m(program);
+            m.run(operand == 6 ? 2 : 1);
+            CHECK(m.run(1) == (operand == 6 ? 12 : 8));
+            bool bit_is_on = (0x55 >> bit) & 1;
+            // C keeps its startup value (set), H is set, N is cleared
+            CHECK(m.reg("F") == (bit_is_on ? "30" : "B0"));
+        }
+    }
 }
 
 // --- Rotations of A and flag tricks -------------------------------------------

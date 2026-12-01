@@ -1012,6 +1012,14 @@ int Cpu::execute_cb(uint8_t opcode) {
             }
             return 8;
         }
+        case 0x40: { // BIT 0, B
+            f = f & 0x10;
+            f = f | 0x20;
+            if ((b & 0x01) == 0) {
+                f = f | 0x80;
+            }
+            return 8;
+        }
 
         default:
             break;
@@ -1040,9 +1048,13 @@ int Cpu::execute_cb(uint8_t opcode) {
         return cycles;
     }
 
-    // group 1: BIT, not written yet
-    std::cerr << std::format("Unknown CB opcode {:02X} at {:04X}\n", opcode, pc - 1);
-    return 0;
+    // group 1: BIT y, r, same steps as BIT 0, B. It only reads, so [HL] takes 12 cycles.
+    f = f & 0x10; // keep C
+    f = f | 0x20; // H is always 1
+    if ((read_r8(operand) & (1 << y)) == 0) {
+        f = f | 0x80; // Z: the tested bit is 0
+    }
+    return (operand == 6) ? 12 : 8;
 }
 
 void Cpu::daa() {
