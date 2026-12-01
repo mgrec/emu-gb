@@ -16,18 +16,20 @@ This is a personal, non-commercial learning project. The goal is to understand h
   - [x] HRAM (`FF80-FFFE`) and the IE register (`FFFF`)
   - [x] Unit tests for the bus and the cartridge
 - [ ] **3. CPU (SM83)**: registers, flags, opcodes, then the `CB` prefix. Validated with Blargg's `cpu_instrs` and Gameboy Doctor logs.
-  - [x] `Cpu` class: registers set to their post-boot values, `fetch()`, `step()` returning the cycles
-  - [x] Gameboy Doctor log: one line of CPU state per instruction (LY reads `0x90` until the PPU exists)
-  - [ ] Instructions: **96 of 245** written
-    - [x] Loads: `LD r, r'`, `LD r, n8`, `LD rr, n16`, `LD` between A and `[BC]`, `[DE]`, `[HL+]`
-    - [x] Increments: `INC r`, `INC [HL]`, `INC rr`
-    - [ ] Jumps: `JP a16` and `JR NZ` done, the other conditions to do
-    - [ ] Decrements and arithmetic: `DEC`, `ADD`, `ADC`, `SUB`, `SBC`, `CP`
-    - [ ] Logic: `AND`, `OR`, `XOR`
-    - [ ] Stack and calls: `PUSH`, `POP`, `CALL`, `RET`, `RST`
-    - [ ] Rotations and misc: `RLCA`, `DAA`, `CPL`, `HALT`, `DI`, `EI`…
+  - [x] `Cpu` class: registers set to their post-boot values, `fetch()`, `step()` returning the cycles, Gameboy Doctor log (LY reads `0x90` until the PPU exists)
+  - [x] Loads: `LD r, r'`, `LD r, n8`, `LD rr, n16`, `LD` with `[BC]`, `[DE]`, `[HL+]`, `[HL-]`, `[a16]`
+  - [x] Increments and decrements: `INC` and `DEC`, on 8 and 16 bits
+  - [x] Jumps: `JP` and `JR`, with their conditions, and `JP HL`
+  - [x] Interrupt switch: `DI` and `EI`
+  - [x] I/O shortcuts: `LDH`
+  - [x] The stack: `CALL`, `RET`, `RETI`, `PUSH`, `POP`, `RST`
+  - [ ] Logic: `AND`, `OR`, `XOR`
+  - [ ] Arithmetic: `ADD`, `ADC`, `SUB`, `SBC`, `CP`
+  - [ ] Rotations and the rest: `RLCA`, `DAA`, `CPL`, `SCF`, `CCF`, `HALT`…
   - [ ] `CB` prefix: 256 bit operations
-  - [ ] Blargg `cpu_instrs`: 0 of 11 tests passing (test 01 matches Gameboy Doctor for 1,033 lines)
+  - [ ] Blargg `cpu_instrs`: 0 of 11 tests passing
+
+  **156 of 245** instructions written. Gameboy Doctor matches the reference for 16,506 lines on every Blargg test.
 - [ ] **4. Timer and interrupts**
 - [ ] **5. PPU (graphics)**: background, window, sprites. Validated with `dmg-acid2`, then a real game.
 - [ ] **6. Memory bank controllers** (MBC1, MBC3, MBC5) and battery saves, up to Pokémon Red/Blue
