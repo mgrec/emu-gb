@@ -785,10 +785,396 @@ int Cpu::step() {
             xor_a(fetch());
             return 8;
 
+        case 0xC6: { // ADD A, n8
+            uint8_t value = fetch();
+            int result = a + value;
+            f = 0;
+            if ((result & 0xFF) == 0) {
+                f = f | 0x80;
+            }
+            if ((a & 0x0F) + (value & 0x0F) > 0x0F) {
+                f = f | 0x20;
+            }
+            if (result > 0xFF) {
+                f = f | 0x10;
+            }
+
+            a = static_cast<uint8_t>(result);
+            return 8;
+        }
+
+        // --- ADD: A = A + operand, flags Z 0 H C -------------------------------
+        case 0x80: // ADD A, B
+            add_a(b, false);
+            return 4;
+        case 0x81: // ADD A, C
+            add_a(c, false);
+            return 4;
+        case 0x82: // ADD A, D
+            add_a(d, false);
+            return 4;
+        case 0x83: // ADD A, E
+            add_a(e, false);
+            return 4;
+        case 0x84: // ADD A, H
+            add_a(h, false);
+            return 4;
+        case 0x85: // ADD A, L
+            add_a(l, false);
+            return 4;
+        case 0x86: // ADD A, [HL]
+            add_a(bus.read(hl()), false);
+            return 8;
+        case 0x87: // ADD A, A
+            add_a(a, false);
+            return 4;
+
+        // --- ADC: ADD plus the carry flag --------------------------------------
+        case 0x88: // ADC A, B
+            add_a(b, (f & 0x10) != 0);
+            return 4;
+        case 0x89: // ADC A, C
+            add_a(c, (f & 0x10) != 0);
+            return 4;
+        case 0x8A: // ADC A, D
+            add_a(d, (f & 0x10) != 0);
+            return 4;
+        case 0x8B: // ADC A, E
+            add_a(e, (f & 0x10) != 0);
+            return 4;
+        case 0x8C: // ADC A, H
+            add_a(h, (f & 0x10) != 0);
+            return 4;
+        case 0x8D: // ADC A, L
+            add_a(l, (f & 0x10) != 0);
+            return 4;
+        case 0x8E: // ADC A, [HL]
+            add_a(bus.read(hl()), (f & 0x10) != 0);
+            return 8;
+        case 0x8F: // ADC A, A
+            add_a(a, (f & 0x10) != 0);
+            return 4;
+
+        // --- SUB: A = A - operand, flags Z 1 H C -------------------------------
+        case 0x90: // SUB A, B
+            sub_a(b, false);
+            return 4;
+        case 0x91: // SUB A, C
+            sub_a(c, false);
+            return 4;
+        case 0x92: // SUB A, D
+            sub_a(d, false);
+            return 4;
+        case 0x93: // SUB A, E
+            sub_a(e, false);
+            return 4;
+        case 0x94: // SUB A, H
+            sub_a(h, false);
+            return 4;
+        case 0x95: // SUB A, L
+            sub_a(l, false);
+            return 4;
+        case 0x96: // SUB A, [HL]
+            sub_a(bus.read(hl()), false);
+            return 8;
+        case 0x97: // SUB A, A
+            sub_a(a, false);
+            return 4;
+
+        // --- SBC: SUB minus the carry flag -------------------------------------
+        case 0x98: // SBC A, B
+            sub_a(b, (f & 0x10) != 0);
+            return 4;
+        case 0x99: // SBC A, C
+            sub_a(c, (f & 0x10) != 0);
+            return 4;
+        case 0x9A: // SBC A, D
+            sub_a(d, (f & 0x10) != 0);
+            return 4;
+        case 0x9B: // SBC A, E
+            sub_a(e, (f & 0x10) != 0);
+            return 4;
+        case 0x9C: // SBC A, H
+            sub_a(h, (f & 0x10) != 0);
+            return 4;
+        case 0x9D: // SBC A, L
+            sub_a(l, (f & 0x10) != 0);
+            return 4;
+        case 0x9E: // SBC A, [HL]
+            sub_a(bus.read(hl()), (f & 0x10) != 0);
+            return 8;
+        case 0x9F: // SBC A, A
+            sub_a(a, (f & 0x10) != 0);
+            return 4;
+
+        // --- Arithmetic with an 8-bit value written after the opcode ------
+        case 0xCE: // ADC A, n8
+            add_a(fetch(), (f & 0x10) != 0);
+            return 8;
+        case 0xD6: // SUB A, n8
+            sub_a(fetch(), false);
+            return 8;
+        case 0xDE: // SBC A, n8
+            sub_a(fetch(), (f & 0x10) != 0);
+            return 8;
+
+        // --- ADD HL, rr: 16-bit addition, flags - 0 H C ---------------------
+        case 0x09: // ADD HL, BC
+            add_hl(bc());
+            return 8;
+        case 0x19: // ADD HL, DE
+            add_hl(de());
+            return 8;
+        case 0x29: // ADD HL, HL
+            add_hl(hl());
+            return 8;
+        case 0x39: // ADD HL, SP
+            add_hl(sp);
+            return 8;
+
+        // --- SP plus a signed 8-bit offset, flags 0 0 H C ------------------
+        case 0xE8: // ADD SP, e8
+            sp = sp_plus_offset();
+            return 16;
+        case 0xF8: // LD HL, SP + e8
+            set_hl(sp_plus_offset());
+            return 12;
+
+        case 0xCB: // prefix: the next byte is from the CB table
+            return execute_cb(fetch());
+
+        // --- Rotations of A: like the CB ones, but Z is always 0 -------------
+        case 0x07: // RLCA
+            a = rotate_shift(0, a);
+            f = f & 0x10;
+            return 4;
+        case 0x0F: // RRCA
+            a = rotate_shift(1, a);
+            f = f & 0x10;
+            return 4;
+        case 0x17: // RLA
+            a = rotate_shift(2, a);
+            f = f & 0x10;
+            return 4;
+        case 0x1F: // RRA
+            a = rotate_shift(3, a);
+            f = f & 0x10;
+            return 4;
+
+        // --- Flag and A tricks -----------------------------------------------
+        case 0x2F: // CPL: flip every bit of A, flags - 1 1 -
+            a = static_cast<uint8_t>(~a);
+            f = f | 0x60;
+            return 4;
+        case 0x37: // SCF: set the carry, flags - 0 0 1
+            f = static_cast<uint8_t>((f & 0x80) | 0x10);
+            return 4;
+        case 0x3F: // CCF: flip the carry, flags - 0 0 C
+            f = static_cast<uint8_t>((f & 0x80) | ((f & 0x10) ^ 0x10));
+            return 4;
+        case 0x27: // DAA: turns A back into a decimal (BCD) number after ADD or SUB
+            daa();
+            return 4;
+
         default:
             std::cerr << std::format("Unknown opcode {:02X} at {:04X}\n", opcode, pc - 1);
             return 0;
     }
+}
+
+int Cpu::execute_cb(uint8_t opcode) {
+    switch (opcode) {
+        case 0x38: { // SRL B
+            bool carry = (b & 0x01) != 0;
+            b = b >> 1;
+            f = 0;
+            if (b == 0) {
+                f = f | 0x80;
+            }
+            if (carry) {
+                f = f | 0x10;
+            }
+            return 8;
+        }
+
+        case 0x19: { // RR C
+            bool carry = (c & 0x01) != 0;
+            c = c >> 1;
+            if ((f & 0x10) != 0) {
+                c = c | 0x80;
+            }
+            f = 0;
+            if (c == 0) {
+                f = f | 0x80;
+            }
+            if (carry) {
+                f = f | 0x10;
+            }
+            return 8;
+        }
+
+        default:
+            break;
+    }
+
+    // The other CB instructions all follow the same layout, so they are decoded
+    // from the bits of the opcode instead of one case each:
+    //   bits 7-6: the group (0 = rotations and shifts, 1 = BIT, 2 = RES, 3 = SET)
+    //   bits 5-3: which rotation or shift (group 0), or which bit (groups 1 to 3)
+    //   bits 2-0: the operand (0=B 1=C 2=D 3=E 4=H 5=L 6=[HL] 7=A)
+    int group = opcode >> 6;
+    int y = (opcode >> 3) & 7;
+    int operand = opcode & 7;
+    int cycles = (operand == 6) ? 16 : 8; // [HL] needs a read and a write in memory
+
+    if (group == 0) { // RLC, RRC, RL, RR, SLA, SRA, SWAP, SRL
+        write_r8(operand, rotate_shift(y, read_r8(operand)));
+        return cycles;
+    }
+    if (group == 2) { // RES y, r: clear bit y
+        write_r8(operand, static_cast<uint8_t>(read_r8(operand) & ~(1 << y)));
+        return cycles;
+    }
+    if (group == 3) { // SET y, r: set bit y
+        write_r8(operand, static_cast<uint8_t>(read_r8(operand) | (1 << y)));
+        return cycles;
+    }
+
+    // group 1: BIT, not written yet
+    std::cerr << std::format("Unknown CB opcode {:02X} at {:04X}\n", opcode, pc - 1);
+    return 0;
+}
+
+void Cpu::daa() {
+    // In BCD, each 4-bit half holds one decimal digit (0 to 9). After an addition,
+    // a half that went past 9 (or carried) needs 6 more to skip A to F.
+    // After a subtraction, the same halves need 6 less.
+    bool subtract = (f & 0x40) != 0;
+    bool half_carry = (f & 0x20) != 0;
+    bool carry = (f & 0x10) != 0;
+    int correction = 0;
+    if (!subtract) {
+        if (half_carry || (a & 0x0F) > 0x09) {
+            correction = correction | 0x06;
+        }
+        if (carry || a > 0x99) {
+            correction = correction | 0x60;
+            carry = true;
+        }
+        a = static_cast<uint8_t>(a + correction);
+    } else {
+        if (half_carry) {
+            correction = correction | 0x06;
+        }
+        if (carry) {
+            correction = correction | 0x60;
+        }
+        a = static_cast<uint8_t>(a - correction);
+    }
+    f = f & 0x40; // N is kept, H is always 0
+    if (a == 0) {
+        f = f | 0x80;
+    }
+    if (carry) {
+        f = f | 0x10;
+    }
+}
+
+uint8_t Cpu::read_r8(int index) const {
+    switch (index) {
+        case 0:
+            return b;
+        case 1:
+            return c;
+        case 2:
+            return d;
+        case 3:
+            return e;
+        case 4:
+            return h;
+        case 5:
+            return l;
+        case 6:
+            return bus.read(hl());
+        default:
+            return a;
+    }
+}
+
+void Cpu::write_r8(int index, uint8_t value) {
+    switch (index) {
+        case 0:
+            b = value;
+            break;
+        case 1:
+            c = value;
+            break;
+        case 2:
+            d = value;
+            break;
+        case 3:
+            e = value;
+            break;
+        case 4:
+            h = value;
+            break;
+        case 5:
+            l = value;
+            break;
+        case 6:
+            bus.write(hl(), value);
+            break;
+        default:
+            a = value;
+            break;
+    }
+}
+
+uint8_t Cpu::rotate_shift(int kind, uint8_t value) {
+    bool old_carry = (f & 0x10) != 0;
+    bool carry = false;
+    uint8_t result = 0;
+    switch (kind) {
+        case 0: // RLC: rotate left, bit 7 goes to C and back into bit 0
+            carry = (value & 0x80) != 0;
+            result = static_cast<uint8_t>((value << 1) | (carry ? 1 : 0));
+            break;
+        case 1: // RRC: rotate right, bit 0 goes to C and back into bit 7
+            carry = (value & 0x01) != 0;
+            result = static_cast<uint8_t>((value >> 1) | (carry ? 0x80 : 0));
+            break;
+        case 2: // RL: rotate left through C (the old C enters bit 0)
+            carry = (value & 0x80) != 0;
+            result = static_cast<uint8_t>((value << 1) | (old_carry ? 1 : 0));
+            break;
+        case 3: // RR: rotate right through C (the old C enters bit 7), like RR C
+            carry = (value & 0x01) != 0;
+            result = static_cast<uint8_t>((value >> 1) | (old_carry ? 0x80 : 0));
+            break;
+        case 4: // SLA: shift left, a 0 enters bit 0
+            carry = (value & 0x80) != 0;
+            result = static_cast<uint8_t>(value << 1);
+            break;
+        case 5: // SRA: shift right, bit 7 keeps its value (the sign stays)
+            carry = (value & 0x01) != 0;
+            result = static_cast<uint8_t>((value >> 1) | (value & 0x80));
+            break;
+        case 6: // SWAP: exchange the high and low 4 bits, C is 0
+            result = static_cast<uint8_t>((value << 4) | (value >> 4));
+            break;
+        default: // SRL: shift right, a 0 enters bit 7, like SRL B
+            carry = (value & 0x01) != 0;
+            result = static_cast<uint8_t>(value >> 1);
+            break;
+    }
+    f = 0; // N and H are always 0
+    if (result == 0) {
+        f = f | 0x80;
+    }
+    if (carry) {
+        f = f | 0x10;
+    }
+    return result;
 }
 
 uint16_t Cpu::fetch16() {
@@ -866,6 +1252,63 @@ void Cpu::xor_a(uint8_t value) {
     }
 }
 
+void Cpu::add_a(uint8_t value, bool carry) {
+    int carry_in = carry ? 1 : 0;
+    int result = a + value + carry_in; // the full sum, can go past FF
+    f = 0;                             // N: it is an addition
+    if ((result & 0xFF) == 0) {
+        f = f | 0x80; // Z: what A keeps is 0
+    }
+    if ((a & 0x0F) + (value & 0x0F) + carry_in > 0x0F) {
+        f = f | 0x20; // H: carry out of the low 4 bits
+    }
+    if (result > 0xFF) {
+        f = f | 0x10; // C: the sum does not fit in one byte
+    }
+    a = static_cast<uint8_t>(result);
+}
+
+void Cpu::sub_a(uint8_t value, bool carry) {
+    int carry_in = carry ? 1 : 0;
+    int result = a - value - carry_in; // can go below 0
+    f = 0x40;                          // N: it is a subtraction
+    if ((result & 0xFF) == 0) {
+        f = f | 0x80; // Z: what A keeps is 0
+    }
+    if ((a & 0x0F) - (value & 0x0F) - carry_in < 0) {
+        f = f | 0x20; // H: borrow on the low 4 bits
+    }
+    if (result < 0) {
+        f = f | 0x10; // C: borrow, the result went below 0
+    }
+    a = static_cast<uint8_t>(result & 0xFF);
+}
+
+void Cpu::add_hl(uint16_t value) {
+    int result = hl() + value;
+    f = f & 0x80; // Z is not touched, N is 0
+    if ((hl() & 0x0FFF) + (value & 0x0FFF) > 0x0FFF) {
+        f = f | 0x20; // H: carry out of bit 11
+    }
+    if (result > 0xFFFF) {
+        f = f | 0x10; // C: carry out of bit 15
+    }
+    set_hl(static_cast<uint16_t>(result & 0xFFFF));
+}
+
+uint16_t Cpu::sp_plus_offset() {
+    uint8_t byte = fetch();
+    int8_t offset = static_cast<int8_t>(byte);
+    f = 0; // Z and N are 0; H and C come from the low byte, as an unsigned addition
+    if ((sp & 0x0F) + (byte & 0x0F) > 0x0F) {
+        f = f | 0x20;
+    }
+    if ((sp & 0xFF) + byte > 0xFF) {
+        f = f | 0x10;
+    }
+    return static_cast<uint16_t>(sp + offset);
+}
+
 void Cpu::cp_a(uint8_t value) {
     f = 0x40; // N: it is a subtraction
     if (a == value) {
@@ -902,6 +1345,8 @@ uint16_t Cpu::pop16() {
     sp++;
     return static_cast<uint16_t>((high << 8) | low);
 }
+
+uint16_t Cpu::program_counter() const { return pc; }
 
 std::string Cpu::state() const {
     return std::format(

@@ -74,7 +74,8 @@ int main(int argc, char** argv) {
     std::cout << std::format("Header checksum: {:02X} ({})\n", x,
                              x == cart.read(0x014D) ? "OK" : "MISMATCH");
 
-    // 5. Run the CPU until it meets an instruction we have not written yet
+    // 5. Run the CPU until it meets an instruction we have not written yet,
+    //    or until the program jumps onto itself forever (how test ROMs end)
     Bus bus(cart);
     Cpu cpu(bus);
 
@@ -88,10 +89,16 @@ int main(int argc, char** argv) {
         if (log_file.is_open()) {
             log_file << cpu.state() << '\n';
         }
+        uint16_t pc_before = cpu.program_counter();
         if (cpu.step() == 0) {
             break;
         }
         steps++;
+        // An instruction that jumps to its own address will run forever: stop here
+        if (cpu.program_counter() == pc_before) {
+            std::cout << std::format("Infinite loop at {:04X}: the program has ended\n", pc_before);
+            break;
+        }
     }
 
     std::cout << "Executed " << steps << " instructions\n";

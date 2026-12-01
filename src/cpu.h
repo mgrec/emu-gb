@@ -8,6 +8,7 @@ public:
     explicit Cpu(Bus& bus);
     int step();
     std::string state() const;
+    uint16_t program_counter() const;
 
 private:
     uint8_t a = 0x01;
@@ -43,6 +44,14 @@ private:
     void and_a(uint8_t value);
     // XOR on A: A = A ^ value, flags Z 0 0 0 (same steps as XOR A, C)
     void xor_a(uint8_t value);
+    // ADD / ADC on A: A = A + value (+ 1 if carry), flags Z 0 H C (same steps as ADD A, n8)
+    void add_a(uint8_t value, bool carry);
+    // SUB / SBC on A: A = A - value (- 1 if carry), flags Z 1 H C
+    void sub_a(uint8_t value, bool carry);
+    // ADD HL, rr: 16-bit addition, flags - 0 H C (H and C from bits 11 and 15)
+    void add_hl(uint16_t value);
+    // SP + a signed 8-bit offset read after the opcode, flags 0 0 H C
+    uint16_t sp_plus_offset();
     // CP on A: compares A with value (A - value, result thrown away), flags Z 1 H C
     void cp_a(uint8_t value);
 
@@ -54,4 +63,13 @@ private:
     // pop16 takes the value on top back (SP goes up by 2)
     void push16(uint16_t value);
     uint16_t pop16();
+    int execute_cb(uint8_t opcode);
+
+    // The operand of a CB instruction, by index: 0=B 1=C 2=D 3=E 4=H 5=L 6=[HL] 7=A
+    uint8_t read_r8(int index) const;
+    void write_r8(int index, uint8_t value);
+    // The 8 rotations and shifts of the CB table (kind 0 to 7), flags Z 0 0 C
+    uint8_t rotate_shift(int kind, uint8_t value);
+    // DAA: fixes A after an addition or subtraction of two BCD numbers (00 to 99)
+    void daa();
 };

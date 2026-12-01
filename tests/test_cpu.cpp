@@ -718,3 +718,298 @@ TEST_CASE("CPU: XOR keeps the bits that differ") {
         CHECK(m.reg("F") == "80");
     }
 }
+
+// --- Arithmetic ---------------------------------------------------------------
+
+TEST_CASE("CPU: ADD sets Z, H and C from the full sum") {
+    SUBCASE("F0 + 20 = 10 with a carry") {
+        Machine m({0x3E, 0xF0, 0xC6, 0x20}); // LD A,F0 / ADD A,20
+        m.run(1);
+        CHECK(m.run(1) == 8);
+        CHECK(m.reg("A") == "10");
+        CHECK(m.reg("F") == "10"); // C
+    }
+    SUBCASE("0F + 01 = 10 with a half carry") {
+        Machine m({0x3E, 0x0F, 0xC6, 0x01});
+        m.run(2);
+        CHECK(m.reg("A") == "10");
+        CHECK(m.reg("F") == "20"); // H
+    }
+    SUBCASE("FF + 01 = 00: Z, H and C") {
+        Machine m({0x3E, 0xFF, 0x06, 0x01, 0x80}); // LD A,FF / LD B,01 / ADD A,B
+        m.run(2);
+        CHECK(m.run(1) == 4);
+        CHECK(m.reg("A") == "00");
+        CHECK(m.reg("F") == "B0");
+    }
+    SUBCASE("every ADD opcode reads its own operand") {
+        const uint8_t opcodes[6] = {0x80, 0x81, 0x82, 0x83, 0x84, 0x85};
+        const uint8_t loads[6] = {0x06, 0x0E, 0x16, 0x1E, 0x26, 0x2E};
+        for (int i = 0; i < 6; i++) {
+            CAPTURE(i);
+            Machine m({0x3E, 0x10, loads[i], 0x22, opcodes[i]}); // A = 10 + 22
+            m.run(3);
+            CHECK(m.reg("A") == "32");
+        }
+    }
+    SUBCASE("ADD A,A doubles A, ADD A,[HL] takes 8 cycles") {
+        // LD HL,C000 / LD [HL],05 / LD A,03 / ADD A,[HL] / ADD A,A
+        Machine m({0x21, 0x00, 0xC0, 0x36, 0x05, 0x3E, 0x03, 0x86, 0x87});
+        m.run(3);
+        CHECK(m.run(1) == 8);
+        CHECK(m.reg("A") == "08");
+        CHECK(m.run(1) == 4);
+        CHECK(m.reg("A") == "10");
+    }
+}
+
+TEST_CASE("CPU: ADC adds the carry flag too") {
+    // F starts at B0, so the carry is set: 0E + 01 + 1 = 10
+    Machine m({0x3E, 0x0E, 0xCE, 0x01, 0x06, 0x01, 0xB7, 0x88});
+    m.run(1);
+    CHECK(m.run(1) == 8);
+    CHECK(m.reg("A") == "10");
+    CHECK(m.reg("F") == "20"); // H
+    // LD B,01 / OR A,A (clears the carry) / ADC A,B: 10 + 01 + 0 = 11
+    m.run(2);
+    CHECK(m.run(1) == 4);
+    CHECK(m.reg("A") == "11");
+}
+
+TEST_CASE("CPU: SUB sets N, and H and C on borrows") {
+    SUBCASE("10 - 01 = 0F: N and H") {
+        Machine m({0x3E, 0x10, 0xD6, 0x01}); // LD A,10 / SUB A,01
+        m.run(1);
+        CHECK(m.run(1) == 8);
+        CHECK(m.reg("A") == "0F");
+        CHECK(m.reg("F") == "60");
+    }
+    SUBCASE("05 - 07 = FE: N, H and C") {
+        Machine m({0x3E, 0x05, 0x06, 0x07, 0x90}); // LD A,05 / LD B,07 / SUB A,B
+        m.run(2);
+        CHECK(m.run(1) == 4);
+        CHECK(m.reg("A") == "FE");
+        CHECK(m.reg("F") == "70");
+    }
+    SUBCASE("SUB A,A = 00: Z and N") {
+        Machine m({0x3E, 0x3E, 0x97});
+        m.run(2);
+        CHECK(m.reg("A") == "00");
+        CHECK(m.reg("F") == "C0");
+    }
+    SUBCASE("every SUB opcode reads its own operand") {
+        const uint8_t opcodes[6] = {0x90, 0x91, 0x92, 0x93, 0x94, 0x95};
+        const uint8_t loads[6] = {0x06, 0x0E, 0x16, 0x1E, 0x26, 0x2E};
+        for (int i = 0; i < 6; i++) {
+            CAPTURE(i);
+            Machine m({0x3E, 0x50, loads[i], 0x20, opcodes[i]}); // A = 50 - 20
+            m.run(3);
+            CHECK(m.reg("A") == "30");
+        }
+    }
+}
+
+TEST_CASE("CPU: SBC subtracts the carry flag too") {
+    // F starts at B0, so the carry is set: 10 - 0F - 1 = 00
+    Machine m({0x3E, 0x10, 0xDE, 0x0F});
+    m.run(1);
+    CHECK(m.run(1) == 8);
+    CHECK(m.reg("A") == "00");
+    CHECK(m.reg("F") == "E0"); // Z N H
+    // LD HL,C000 / LD [HL],01 / LD A,05 / OR A,A (clears the carry) / SBC A,[HL]
+    Machine m2({0x21, 0x00, 0xC0, 0x36, 0x01, 0x3E, 0x05, 0xB7, 0x9E});
+    m2.run(4);
+    CHECK(m2.run(1) == 8);
+    CHECK(m2.reg("A") == "04");
+}
+
+TEST_CASE("CPU: ADD HL, rr keeps Z and sets H and C from bits 11 and 15") {
+    // LD HL,0FFF / LD BC,0001 / ADD HL,BC
+    Machine m({0x21, 0xFF, 0x0F, 0x01, 0x01, 0x00, 0x09});
+    m.run(2);
+    CHECK(m.run(1) == 8);
+    CHECK(m.reg("H") == "10");
+    CHECK(m.reg("L") == "00");
+    CHECK(m.reg("F") == "A0"); // Z kept from the start, H set
+    // LD HL,8000 / ADD HL,HL: 8000 + 8000 = 0000 with a carry
+    Machine m2({0x21, 0x00, 0x80, 0x29});
+    m2.run(2);
+    CHECK(m2.reg("H") == "00");
+    CHECK(m2.reg("F") == "90"); // Z kept, C set
+}
+
+TEST_CASE("CPU: ADD SP, e8 and LD HL, SP+e8 add a signed offset") {
+    SUBCASE("FFF8 + 08 = 0000, H and C from the low byte") {
+        Machine m({0x31, 0xF8, 0xFF, 0xE8, 0x08}); // LD SP,FFF8 / ADD SP,+8
+        m.run(1);
+        CHECK(m.run(1) == 16);
+        CHECK(m.reg("SP") == "0000");
+        CHECK(m.reg("F") == "30");
+    }
+    SUBCASE("0005 - 2 = 0003") {
+        Machine m({0x31, 0x05, 0x00, 0xE8, 0xFE}); // LD SP,0005 / ADD SP,-2
+        m.run(2);
+        CHECK(m.reg("SP") == "0003");
+        CHECK(m.reg("F") == "30");
+    }
+    SUBCASE("LD HL, SP-1 leaves SP alone") {
+        Machine m({0x31, 0x00, 0x00, 0xF8, 0xFF}); // LD SP,0000 / LD HL,SP-1
+        m.run(1);
+        CHECK(m.run(1) == 12);
+        CHECK(m.reg("H") == "FF");
+        CHECK(m.reg("L") == "FF");
+        CHECK(m.reg("SP") == "0000");
+        CHECK(m.reg("F") == "00");
+    }
+}
+
+// --- CB prefix ----------------------------------------------------------------
+
+TEST_CASE("CPU: CB rotations and shifts") {
+    struct Case {
+        uint8_t cb_opcode;
+        uint8_t before;
+        const char* after;
+        const char* flags;
+    };
+    // The carry starts set (F = B0), which matters for RL and RR.
+    const Case cases[] = {
+        {0x07, 0x85, "0B", "10"}, // RLC A
+        {0x0F, 0x01, "80", "10"}, // RRC A
+        {0x17, 0x80, "01", "10"}, // RL A: bit 7 to C, old C into bit 0
+        {0x1F, 0x01, "80", "10"}, // RR A
+        {0x27, 0x80, "00", "90"}, // SLA A: Z and C
+        {0x2F, 0x81, "C0", "10"}, // SRA A: bit 7 stays
+        {0x37, 0xF1, "1F", "00"}, // SWAP A
+        {0x3F, 0x01, "00", "90"}, // SRL A: Z and C
+    };
+    for (const Case& t : cases) {
+        CAPTURE(static_cast<int>(t.cb_opcode));
+        Machine m({0x3E, t.before, 0xCB, t.cb_opcode}); // LD A,before / CB opcode
+        m.run(1);
+        CHECK(m.run(1) == 8);
+        CHECK(m.reg("A") == t.after);
+        CHECK(m.reg("F") == t.flags);
+    }
+}
+
+TEST_CASE("CPU: CB SET and RES reach every operand") {
+    const std::string names[8] = {"B", "C", "D", "E", "H", "L", "[HL]", "A"};
+    for (int operand = 0; operand < 8; operand++) {
+        if (operand == 4 || operand == 5 || operand == 6) {
+            continue; // H, L and [HL]: covered below, since HL is the address
+        }
+        CAPTURE(operand);
+        // SET 3,r then RES 0,r on a register that starts at 01: 01 | 08 = 09, then 08
+        uint8_t set3 = static_cast<uint8_t>(0xC0 | (3 << 3) | operand);
+        uint8_t res0 = static_cast<uint8_t>(0x80 | (0 << 3) | operand);
+        uint8_t load = static_cast<uint8_t>(0x06 | (operand << 3)); // LD r,n8
+        Machine m({load, 0x01, 0xCB, set3, 0xCB, res0});
+        m.run(1);
+        CHECK(m.run(1) == 8);
+        CHECK(m.reg(names[operand]) == "09");
+        m.run(1);
+        CHECK(m.reg(names[operand]) == "08");
+    }
+}
+
+TEST_CASE("CPU: CB on [HL] reads and writes memory in 16 cycles") {
+    // LD HL,C000 / LD [HL],81 / RLC [HL] / SET 7,[HL] / RES 0,[HL]
+    Machine m({0x21, 0x00, 0xC0, 0x36, 0x81, 0xCB, 0x06, 0xCB, 0xFE, 0xCB, 0x86});
+    m.run(2);
+    CHECK(m.run(1) == 16);
+    CHECK(m.bus.read(0xC000) == 0x03); // 81 rotated left
+    CHECK(m.run(1) == 16);
+    CHECK(m.bus.read(0xC000) == 0x83);
+    CHECK(m.run(1) == 16);
+    CHECK(m.bus.read(0xC000) == 0x82);
+}
+
+TEST_CASE("CPU: CB BIT is not written yet") {
+    Machine m({0xCB, 0x40}); // BIT 0,B
+    CHECK(m.run(1) == 0);
+}
+
+// --- Rotations of A and flag tricks -------------------------------------------
+
+TEST_CASE("CPU: RLCA, RRCA, RLA and RRA always clear Z") {
+    SUBCASE("RLCA") {
+        Machine m({0x3E, 0x85, 0x07});
+        m.run(1);
+        CHECK(m.run(1) == 4);
+        CHECK(m.reg("A") == "0B");
+        CHECK(m.reg("F") == "10");
+    }
+    SUBCASE("RLCA on 00 keeps Z clear") {
+        Machine m({0x3E, 0x00, 0x07});
+        m.run(2);
+        CHECK(m.reg("A") == "00");
+        CHECK(m.reg("F") == "00");
+    }
+    SUBCASE("RRCA") {
+        Machine m({0x3E, 0x01, 0x0F});
+        m.run(2);
+        CHECK(m.reg("A") == "80");
+        CHECK(m.reg("F") == "10");
+    }
+    SUBCASE("RLA uses the old carry") {
+        Machine m({0x3E, 0x40, 0x17}); // carry starts set
+        m.run(2);
+        CHECK(m.reg("A") == "81");
+        CHECK(m.reg("F") == "00");
+    }
+    SUBCASE("RRA uses the old carry") {
+        Machine m({0x3E, 0x00, 0x1F}); // carry starts set
+        m.run(2);
+        CHECK(m.reg("A") == "80");
+        CHECK(m.reg("F") == "00");
+    }
+}
+
+TEST_CASE("CPU: CPL, SCF and CCF") {
+    SUBCASE("CPL flips A and sets N and H") {
+        Machine m({0x3E, 0x35, 0x2F});
+        m.run(1);
+        CHECK(m.run(1) == 4);
+        CHECK(m.reg("A") == "CA");
+        CHECK(m.reg("F") == "F0"); // Z and C kept from B0, N and H set
+    }
+    SUBCASE("SCF sets C, CCF flips it") {
+        Machine m({0x37, 0x3F, 0x3F});
+        m.run(1);
+        CHECK(m.reg("F") == "90"); // Z kept, C set, N and H cleared
+        m.run(1);
+        CHECK(m.reg("F") == "80");
+        m.run(1);
+        CHECK(m.reg("F") == "90");
+    }
+}
+
+TEST_CASE("CPU: DAA turns A back into decimal") {
+    // PUSH BC / POP AF sets A and F to any value: B goes to A, C to F.
+    SUBCASE("after an addition: 0A becomes 10") {
+        Machine m({0x01, 0x00, 0x0A, 0xC5, 0xF1, 0x27}); // A=0A F=00
+        m.run(3);
+        CHECK(m.run(1) == 4);
+        CHECK(m.reg("A") == "10");
+        CHECK(m.reg("F") == "00");
+    }
+    SUBCASE("after an addition: 9A becomes 00 with a carry") {
+        Machine m({0x01, 0x00, 0x9A, 0xC5, 0xF1, 0x27});
+        m.run(4);
+        CHECK(m.reg("A") == "00");
+        CHECK(m.reg("F") == "90");
+    }
+    SUBCASE("after a subtraction with a half borrow: 0F becomes 09") {
+        Machine m({0x01, 0x60, 0x0F, 0xC5, 0xF1, 0x27}); // A=0F F=60 (N H)
+        m.run(4);
+        CHECK(m.reg("A") == "09");
+        CHECK(m.reg("F") == "40");
+    }
+    SUBCASE("a real sum: 15 + 27 = 42 in decimal") {
+        // LD A,15 / ADD A,27 / DAA
+        Machine m({0x3E, 0x15, 0xC6, 0x27, 0x27});
+        m.run(3);
+        CHECK(m.reg("A") == "42");
+    }
+}

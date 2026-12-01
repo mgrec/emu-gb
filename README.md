@@ -24,12 +24,12 @@ This is a personal, non-commercial learning project. The goal is to understand h
   - [x] I/O shortcuts: `LDH`
   - [x] The stack: `CALL`, `RET`, `RETI`, `PUSH`, `POP`, `RST`
   - [x] Logic: `AND`, `OR`, `XOR`
-  - [ ] Arithmetic: `ADD`, `ADC`, `SUB`, `SBC`, `CP` (`CP` done)
-  - [ ] Rotations and the rest: `RLCA`, `DAA`, `CPL`, `SCF`, `CCF`, `HALT`…
-  - [ ] `CB` prefix: 256 bit operations
-  - [ ] Blargg `cpu_instrs`: 0 of 11 tests passing
+  - [x] Arithmetic: `ADD`, `ADC`, `SUB`, `SBC`, `CP`, on 8 and 16 bits
+  - [x] Rotations and the rest: `RLCA`, `RRCA`, `RLA`, `RRA`, `DAA`, `CPL`, `SCF`, `CCF` (`HALT` and `STOP` come with the interrupts, step 4)
+  - [ ] `CB` prefix: rotations, shifts, `SWAP`, `RES` and `SET` done, `BIT` to do
+  - [ ] Blargg `cpu_instrs`: tests 01 and 03 to 09 run to their end and match Gameboy Doctor; 10 and 11 need `BIT`, 02 needs the interrupts
 
-  **192 of 245** instructions written. Gameboy Doctor matches the reference for 31,343 lines on every Blargg test.
+  **243 of 245** instructions written in the main table, and 192 of 256 in the `CB` table.
 - [ ] **4. Timer and interrupts**
 - [ ] **5. PPU (graphics)**: background, window, sprites. Validated with `dmg-acid2`, then a real game.
 - [ ] **6. Memory bank controllers** (MBC1, MBC3, MBC5) and battery saves, up to Pokémon Red/Blue
@@ -215,6 +215,8 @@ The Doctor answers in one of two ways:
 
 - **`Mismatch in CPU state at line N`**: an instruction gives a wrong result. It shows the differing registers and the last instruction executed.
 - **`matched … lines, but then it ended`**: everything so far is right, and the emulator stopped on an instruction it does not know yet (`Unknown opcode XX`). That opcode is the next one to write.
+
+Test ROMs end with an instruction that jumps onto itself forever. The emulator detects it and stops (`Infinite loop at XXXX: the program has ended`). Some reference logs keep recording that loop for a while, so the Doctor may then say the log ended too soon even though the test reached its end.
 
 ## ROMs
 
