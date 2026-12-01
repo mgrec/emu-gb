@@ -28,6 +28,7 @@ endif()
 add_executable(emu-gb
     src/main.cpp
     src/cartridge.cpp
+    src/bus.cpp
 )
 
 # --- Unit tests (doctest) ---------------------------------------------------
