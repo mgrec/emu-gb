@@ -39,6 +39,15 @@ This is a personal, non-commercial learning project. The goal is to understand h
   - [x] The timer lives on the bus: after each instruction, `bus.tick(cycles)` moves it forward and an overflow sets IF bit 2
   - [x] Blargg `02-interrupts` passes: **all 11 `cpu_instrs` tests pass**
 - [ ] **5. PPU (graphics)**: background, window, sprites. Validated with `dmg-acid2`, then a real game.
+  - [x] Open a window with SDL3
+  - [ ] Show a 160 × 144 image in the window
+  - [ ] `PPU` class: LY and the screen timing (scanlines, VBlank and its interrupt)
+  - [ ] Draw the background: VRAM tiles, tile map, scrolling
+  - [ ] Main loop at the screen's pace: 60 frames per second
+  - [ ] The window layer
+  - [ ] Sprites: OAM and the OAM DMA copy
+  - [ ] Buttons
+  - [ ] `dmg-acid2`, then Tetris playable
 - [ ] **6. Memory bank controllers** (MBC1, MBC3, MBC5) and battery saves, up to Pokémon Red/Blue
 - [ ] **7. APU (sound)**
 - [ ] **8. Game Boy Color**
@@ -164,7 +173,7 @@ Bits 0 to 3 are always 0. At startup F is `0xB0`: Z, H and C set.
 
 ```
 src/
-  main.cpp        entry point: loads a ROM, prints its header and runs the CPU
+  main.cpp        entry point: loads a ROM, runs the CPU, opens the SDL3 window
   cartridge.*     ROM loading (later: memory bank controllers and saves)
   bus.*           memory map: read(address) / write(address, value)
   cpu.*           SM83 CPU: registers, fetch, one case per opcode
@@ -179,7 +188,7 @@ One hardware component is one class. The core sources are built as the `emu_core
 
 ## Building
 
-Requirements: CMake 3.25+ and a C++20 compiler (Clang, GCC or MSVC). The [doctest](https://github.com/doctest/doctest) test framework is downloaded automatically by CMake.
+Requirements: CMake 3.25+ and a C++20 compiler (Clang, GCC or MSVC). [SDL3](https://www.libsdl.org/) is used when installed (`brew install sdl3` on macOS), and downloaded and built by CMake otherwise. The [doctest](https://github.com/doctest/doctest) test framework is downloaded automatically by CMake.
 
 ```bash
 cmake -S . -B build

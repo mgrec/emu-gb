@@ -5,6 +5,7 @@
 #include "cartridge.h"
 #include "cpu.h"
 #include <fstream>
+#include <SDL3/SDL.h>
 
 int main(int argc, char** argv) {
     // 1. Check that a ROM path was given on the command line
@@ -104,5 +105,25 @@ int main(int argc, char** argv) {
     }
 
     std::cout << "Executed " << steps << " instructions\n";
+
+    // 6. Open a window (the Game Boy screen will be drawn in it later)
+    if (!SDL_Init(SDL_INIT_VIDEO)) {
+        std::cerr << "SDL_Init failed: " << SDL_GetError() << '\n';
+        return 1;
+    }
+    SDL_Window* window = SDL_CreateWindow("emu-gb", 160 * 4, 144 * 4, 0); // 4x the real screen
+    bool running = true;
+    while (running) {
+        SDL_Event event;
+        while (SDL_PollEvent(&event)) { // read every message the system sent us
+            if (event.type == SDL_EVENT_QUIT) {
+                running = false; // the window's close button was clicked
+            }
+        }
+        SDL_Delay(16); // about 60 times per second
+    }
+    SDL_DestroyWindow(window);
+    SDL_Quit();
+
     return 0;
 }

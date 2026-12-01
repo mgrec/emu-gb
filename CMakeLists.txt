@@ -35,14 +35,31 @@ add_library(emu_core STATIC
 # Anything that links emu_core can #include "bus.h", "cartridge.h"...
 target_include_directories(emu_core PUBLIC src)
 
+# --- SDL3: window, graphics, sound and gamepads (the emulator only, not the core) ---
+# Use an installed SDL3 when there is one (Homebrew on macOS); otherwise download
+# and build it with the project (Windows CI, for example).
+include(FetchContent)
+if(APPLE)
+    list(APPEND CMAKE_PREFIX_PATH /opt/homebrew /usr/local)
+endif()
+find_package(SDL3 CONFIG QUIET)
+if(NOT SDL3_FOUND)
+    set(SDL_SHARED OFF CACHE BOOL "" FORCE)
+    set(SDL_STATIC ON CACHE BOOL "" FORCE)
+    FetchContent_Declare(SDL3
+        URL https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-3.4.22.tar.gz
+        SYSTEM
+    )
+    FetchContent_MakeAvailable(SDL3)
+endif()
+
 # --- Emulator ---------------------------------------------------------------
 add_executable(emu-gb
     src/main.cpp
 )
-target_link_libraries(emu-gb PRIVATE emu_core)
+target_link_libraries(emu-gb PRIVATE emu_core SDL3::SDL3)
 
 # --- Unit tests (doctest) ---------------------------------------------------
-include(FetchContent)
 FetchContent_Declare(doctest
     GIT_REPOSITORY https://github.com/doctest/doctest.git
     GIT_TAG        v2.5.3
