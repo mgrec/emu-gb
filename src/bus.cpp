@@ -23,6 +23,18 @@ uint8_t Bus::read(uint16_t address) const {
         return ie;
     }
 
+    if (address >= 0x8000 && address <= 0x9FFF) {
+        return vram[address - 0x8000];
+    }
+
+    if (address >= 0xFE00 && address <= 0xFE9F) {
+        return oam[address - 0xFE00];
+    }
+
+    if (address >= 0xFF00 && address <= 0xFF7F) {
+        return io[address - 0xFF00];
+    }
+
     return 0xFF;
 }
 
@@ -41,5 +53,17 @@ void Bus::write(uint16_t address, uint8_t value) {
 
     if (address == 0xFFFF) {
         ie = value;
+    }
+
+    if (address >= 0x8000 && address <= 0x9FFF) {
+        vram[address - 0x8000] = value;
+    }
+
+    if (address >= 0xFE00 && address <= 0xFE9F) {
+        oam[address - 0xFE00] = value;
+    }
+
+    if (address >= 0xFF00 && address <= 0xFF7F) {
+        io[address - 0xFF00] = value;
     }
 }
