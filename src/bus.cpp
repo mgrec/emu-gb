@@ -1,6 +1,6 @@
 #include "bus.h"
 
-Bus::Bus(Cartridge &cartridge): cartridge(cartridge) {}
+Bus::Bus(Cartridge& cartridge) : cartridge(cartridge) {}
 
 uint8_t Bus::read(uint16_t address) const {
     if (address <= 0x7FFF) {
@@ -29,6 +29,10 @@ uint8_t Bus::read(uint16_t address) const {
 
     if (address >= 0xFE00 && address <= 0xFE9F) {
         return oam[address - 0xFE00];
+    }
+
+    if (address == 0xFF44) {
+        return 0x90;
     }
 
     if (address >= 0xFF00 && address <= 0xFF7F) {

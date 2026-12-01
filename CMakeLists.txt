@@ -29,6 +29,7 @@ endif()
 add_library(emu_core STATIC
     src/cartridge.cpp
     src/bus.cpp
+    src/cpu.cpp
 )
 # Anything that links emu_core can #include "bus.h", "cartridge.h"...
 target_include_directories(emu_core PUBLIC src)
@@ -54,6 +55,7 @@ add_executable(emu-gb-tests
     tests/test_main.cpp
     tests/test_cartridge.cpp
     tests/test_bus.cpp
+    tests/test_cpu.cpp
 )
 target_link_libraries(emu-gb-tests PRIVATE emu_core doctest::doctest)
 

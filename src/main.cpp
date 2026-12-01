@@ -1,10 +1,12 @@
-#include <iostream>    // std::cout, std::cerr
-#include <cstdint>     // uint8_t
-#include <string>      // std::string
-#include <format>      // std::format
+#include <iostream> // std::cout, std::cerr
+#include <cstdint>  // uint8_t
+#include <string>   // std::string
+#include <format>   // std::format
 #include "cartridge.h"
+#include "cpu.h"
+#include <fstream>
 
-int main(int argc, char **argv) {
+int main(int argc, char** argv) {
     // 1. Check that a ROM path was given on the command line
     if (argc < 2) {
         std::cerr << "Usage: emu-gb <rom>" << std::endl;
@@ -35,25 +37,63 @@ int main(int argc, char **argv) {
     uint8_t type = cart.read(0x0147);
     std::string name;
     switch (type) {
-        case 0x00: name = "ROM ONLY"; break;
-        case 0x01: name = "MBC1"; break;
-        case 0x03: name = "MBC1+RAM+BATTERY"; break;
-        case 0x11: name = "MBC3"; break;
-        case 0x13: name = "MBC3+RAM+BATTERY"; break;
-        case 0x19: name = "MBC5"; break;
-        case 0x1B: name = "MBC5+RAM+BATTERY"; break;
-        default:   name = "Unknown";
+        case 0x00:
+            name = "ROM ONLY";
+            break;
+        case 0x01:
+            name = "MBC1";
+            break;
+        case 0x03:
+            name = "MBC1+RAM+BATTERY";
+            break;
+        case 0x11:
+            name = "MBC3";
+            break;
+        case 0x13:
+            name = "MBC3+RAM+BATTERY";
+            break;
+        case 0x19:
+            name = "MBC5";
+            break;
+        case 0x1B:
+            name = "MBC5+RAM+BATTERY";
+            break;
+        default:
+            name = "Unknown";
     }
     std::cout << std::format("Type: {:02X} ({})\n", type, name);
 
     uint32_t expected = 32768u << cart.read(0x0148);
-    std::cout << "Header ROM size: " << expected << (expected == cart.size() ? " (OK)" : " (MISMATCH)") << std::endl;
+    std::cout << "Header ROM size: " << expected
+              << (expected == cart.size() ? " (OK)" : " (MISMATCH)") << std::endl;
 
     uint8_t x = 0;
     for (uint16_t i = 0x0134; i <= 0x014C; i++) {
         x = static_cast<uint8_t>(x - cart.read(i) - 1);
     }
-    std::cout << std::format("Header checksum: {:02X} ({})\n", x, x == cart.read(0x014D) ? "OK" : "MISMATCH");
-    
+    std::cout << std::format("Header checksum: {:02X} ({})\n", x,
+                             x == cart.read(0x014D) ? "OK" : "MISMATCH");
+
+    // 5. Run the CPU until it meets an instruction we have not written yet
+    Bus bus(cart);
+    Cpu cpu(bus);
+
+    std::ofstream log_file;
+    if (argc >= 3) {
+        log_file.open(argv[2]);
+    }
+
+    int steps = 0;
+    while (true) {
+        if (log_file.is_open()) {
+            log_file << cpu.state() << '\n';
+        }
+        if (cpu.step() == 0) {
+            break;
+        }
+        steps++;
+    }
+
+    std::cout << "Executed " << steps << " instructions\n";
     return 0;
 }

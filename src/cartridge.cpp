@@ -14,7 +14,7 @@ bool Cartridge::load(const std::string& path) {
     std::ifstream file(path, std::ios::binary);
     if (!file) {
         std::cerr << "Could not open " << path << '\n';
-        return false;   // failure: main will decide what to do
+        return false; // failure: main will decide what to do
     }
 
     // Get the size, then resize the rom member to hold the whole file
@@ -25,7 +25,7 @@ bool Cartridge::load(const std::string& path) {
     file.read(reinterpret_cast<char*>(rom.data()), rom.size());
     if (!file) {
         std::cerr << "Could not read " << path << '\n';
-        return false;   // failure: main will decide what to do
+        return false; // failure: main will decide what to do
     }
 
     // The header ends at 0x014F: a smaller file is not a valid ROM
@@ -38,6 +38,4 @@ bool Cartridge::load(const std::string& path) {
     return true;
 }
 
-std::size_t Cartridge::size() const {
-    return rom.size();
-}
+std::size_t Cartridge::size() const { return rom.size(); }

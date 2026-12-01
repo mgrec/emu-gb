@@ -1,0 +1,12 @@
+# Code style of the project, applied by clang-format and by CLion (Code > Reformat Code).
+# Based on the LLVM style, with 4-space indentation.
+BasedOnStyle: LLVM
+IndentWidth: 4
+ColumnLimit: 100
+AccessModifierOffset: -4
+IndentCaseLabels: true
+PointerAlignment: Left
+AllowShortCaseLabelsOnASingleLine: false
+InsertBraces: true
+SortIncludes: Never
+InsertNewlineAtEOF: true
