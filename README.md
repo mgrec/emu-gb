@@ -16,6 +16,18 @@ This is a personal, non-commercial learning project. The goal is to understand h
   - [x] HRAM (`FF80-FFFE`) and the IE register (`FFFF`)
   - [x] Unit tests for the bus and the cartridge
 - [ ] **3. CPU (SM83)**: registers, flags, opcodes, then the `CB` prefix. Validated with Blargg's `cpu_instrs` and Gameboy Doctor logs.
+  - [x] `Cpu` class: registers set to their post-boot values, `fetch()`, `step()` returning the cycles
+  - [x] Gameboy Doctor log: one line of CPU state per instruction (LY reads `0x90` until the PPU exists)
+  - [ ] Instructions: **96 of 245** written
+    - [x] Loads: `LD r, r'`, `LD r, n8`, `LD rr, n16`, `LD` between A and `[BC]`, `[DE]`, `[HL+]`
+    - [x] Increments: `INC r`, `INC [HL]`, `INC rr`
+    - [ ] Jumps: `JP a16` and `JR NZ` done, the other conditions to do
+    - [ ] Decrements and arithmetic: `DEC`, `ADD`, `ADC`, `SUB`, `SBC`, `CP`
+    - [ ] Logic: `AND`, `OR`, `XOR`
+    - [ ] Stack and calls: `PUSH`, `POP`, `CALL`, `RET`, `RST`
+    - [ ] Rotations and misc: `RLCA`, `DAA`, `CPL`, `HALT`, `DI`, `EI`…
+  - [ ] `CB` prefix: 256 bit operations
+  - [ ] Blargg `cpu_instrs`: 0 of 11 tests passing (test 01 matches Gameboy Doctor for 1,033 lines)
 - [ ] **4. Timer and interrupts**
 - [ ] **5. PPU (graphics)**: background, window, sprites. Validated with `dmg-acid2`, then a real game.
 - [ ] **6. Memory bank controllers** (MBC1, MBC3, MBC5) and battery saves, up to Pokémon Red/Blue
@@ -101,6 +113,44 @@ flowchart LR
 
 The CPU never talks to the other components directly: it only goes through the bus.
 
+### Running one instruction
+
+Each call to `Cpu::step()` is one fetch, decode, execute turn:
+
+1. **Fetch**: read the byte at PC through the bus, then move PC forward.
+2. **Decode**: a `switch` on that byte, the opcode, with one `case` per instruction.
+3. **Execute**: read the operands with more fetches, update the registers, the flags or the memory, and return the number of cycles.
+
+The first instructions of most cartridges show the idea:
+
+| Address | Bytes | Instruction | Effect |
+|---|---|---|---|
+| `0100` | `00` | `NOP` | nothing |
+| `0101` | `C3 50 01` | `JP 0150` | PC = `0150` (16-bit values are little-endian: low byte first) |
+
+### Reading the opcode table
+
+The [opcode table](https://gbdev.io/gb-opcodes/optables/) gives everything a `case` needs. The row is the first hex digit of the opcode and the column the second, so `0x47` is row `4x`, column `x7`:
+
+```
+LD B, A      the instruction: destination first, then source
+1  4         1 byte long, 4 cycles
+- - - -      the flags Z N H C: a letter = computed, 0 or 1 = forced, - = unchanged
+```
+
+### The flags register
+
+F holds four flags describing the result of the last calculation. Conditional jumps read them.
+
+| Bit | Flag | Mask | Set when |
+|---|---|---|---|
+| 7 | Z | `0x80` | the result is zero |
+| 6 | N | `0x40` | the instruction was a subtraction |
+| 5 | H | `0x20` | there was a carry out of bit 3 (half carry) |
+| 4 | C | `0x10` | there was a carry out of bit 7 |
+
+Bits 0 to 3 are always 0. At startup F is `0xB0`: Z, H and C set.
+
 ## Project layout
 
 ```
@@ -108,7 +158,7 @@ src/
   main.cpp        entry point: loads a ROM and prints its header
   cartridge.*     ROM loading (later: memory bank controllers and saves)
   bus.*           memory map: read(address) / write(address, value)
-  cpu.*           planned: SM83 CPU
+  cpu.*           SM83 CPU: registers, fetch, one case per opcode
   ppu.*           planned: graphics
   timer.*         planned: timer and DIV
   apu.*           planned: sound
@@ -149,6 +199,20 @@ Run the unit tests:
 ```bash
 ctest --test-dir build --output-on-failure
 ```
+
+## Checking the CPU with Gameboy Doctor
+
+[Gameboy Doctor](https://github.com/robert/gameboy-doctor) compares the CPU state, instruction by instruction, with a log from a working emulator. Give the emulator a second argument to write that log, then pass it to the Doctor with the number of the Blargg test:
+
+```bash
+./build/emu-gb "path/to/cpu_instrs/individual/01-special.gb" cpu.log
+python3 path/to/gameboy-doctor cpu.log cpu_instrs 1
+```
+
+The Doctor answers in one of two ways:
+
+- **`Mismatch in CPU state at line N`**: an instruction gives a wrong result. It shows the differing registers and the last instruction executed.
+- **`matched … lines, but then it ended`**: everything so far is right, and the emulator stopped on an instruction it does not know yet (`Unknown opcode XX`). That opcode is the next one to write.
 
 ## ROMs
 
