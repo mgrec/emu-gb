@@ -1,4 +1,5 @@
 #include "bus.h"
+#include <iostream>
 
 Bus::Bus(Cartridge& cartridge) : cartridge(cartridge) {}
 
@@ -69,5 +70,9 @@ void Bus::write(uint16_t address, uint8_t value) {
 
     if (address >= 0xFF00 && address <= 0xFF7F) {
         io[address - 0xFF00] = value;
+    }
+
+    if (address == 0xFF02 && value == 0x81) {
+        std::cout << static_cast<char>(io[0x01]);
     }
 }

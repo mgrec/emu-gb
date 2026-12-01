@@ -15,7 +15,7 @@ This is a personal, non-commercial learning project. The goal is to understand h
   - [x] I/O registers (`FF00-FF7F`), plain storage for now
   - [x] HRAM (`FF80-FFFE`) and the IE register (`FFFF`)
   - [x] Unit tests for the bus and the cartridge
-- [ ] **3. CPU (SM83)**: registers, flags, opcodes, then the `CB` prefix. Validated with Blargg's `cpu_instrs` and Gameboy Doctor logs.
+- [x] **3. CPU (SM83)**: registers, flags, opcodes, then the `CB` prefix. Validated with Blargg's `cpu_instrs` and Gameboy Doctor logs.
   - [x] `Cpu` class: registers set to their post-boot values, `fetch()`, `step()` returning the cycles, Gameboy Doctor log (LY reads `0x90` until the PPU exists)
   - [x] Loads: `LD r, r'`, `LD r, n8`, `LD rr, n16`, `LD` with `[BC]`, `[DE]`, `[HL+]`, `[HL-]`, `[a16]`
   - [x] Increments and decrements: `INC` and `DEC`, on 8 and 16 bits
@@ -27,10 +27,10 @@ This is a personal, non-commercial learning project. The goal is to understand h
   - [x] Arithmetic: `ADD`, `ADC`, `SUB`, `SBC`, `CP`, on 8 and 16 bits
   - [x] Rotations and the rest: `RLCA`, `RRCA`, `RLA`, `RRA`, `DAA`, `CPL`, `SCF`, `CCF` (`HALT` and `STOP` come with the interrupts, step 4)
   - [x] `CB` prefix: rotations, shifts, `SWAP`, `BIT`, `RES` and `SET`
-  - [ ] Blargg `cpu_instrs`: tests 01 and 03 to 11 pass (they print "Passed" on the serial port and match Gameboy Doctor); 02 needs the interrupts, step 4. Still to do: show the serial output in the emulator
+  - [x] Blargg `cpu_instrs`: tests 01 and 03 to 11 print "Passed" through the serial port and match Gameboy Doctor (02 needs the interrupts, step 4)
 
   **243 of 245** instructions written in the main table, and all 256 in the `CB` table.
-- [ ] **4. Timer and interrupts**
+- [ ] **4. Timer and interrupts**: then `HALT`, `STOP` and Blargg's `02-interrupts`
 - [ ] **5. PPU (graphics)**: background, window, sprites. Validated with `dmg-acid2`, then a real game.
 - [ ] **6. Memory bank controllers** (MBC1, MBC3, MBC5) and battery saves, up to Pokémon Red/Blue
 - [ ] **7. APU (sound)**
@@ -157,7 +157,7 @@ Bits 0 to 3 are always 0. At startup F is `0xB0`: Z, H and C set.
 
 ```
 src/
-  main.cpp        entry point: loads a ROM and prints its header
+  main.cpp        entry point: loads a ROM, prints its header and runs the CPU
   cartridge.*     ROM loading (later: memory bank controllers and saves)
   bus.*           memory map: read(address) / write(address, value)
   cpu.*           SM83 CPU: registers, fetch, one case per opcode
@@ -184,17 +184,25 @@ Debug is the default build type. On Clang and GCC it enables AddressSanitizer an
 Run the emulator on a ROM:
 
 ```bash
-./build/emu-gb path/to/cpu_instrs.gb
+./build/emu-gb path/to/cpu_instrs/individual/01-special.gb
 ```
 
 ```
-ROM : cpu_instrs.gb
-ROM size: 65536 bytes
-Title: CPU_INSTRS
+ROM : path/to/cpu_instrs/individual/01-special.gb
+ROM size: 32768 bytes
+Title:
 Type: 01 (MBC1)
-Header ROM size: 65536 (OK)
-Header checksum: 3B (OK)
+Header ROM size: 32768 (OK)
+Header checksum: 66 (OK)
+01-special
+
+
+Passed
+Infinite loop at C7D2: the program has ended
+Executed 1258896 instructions
 ```
+
+Blargg's tests send their result through the serial port, the plug of the link cable: each byte written to `FF01`, then sent by writing `0x81` to `FF02`, is printed in the terminal.
 
 Run the unit tests:
 
