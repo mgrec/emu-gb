@@ -1,0 +1,172 @@
+# emu-gb
+
+A Game Boy / Game Boy Color emulator written in C++20.
+
+This is a personal, non-commercial learning project. The goal is to understand how the Game Boy works by emulating it, one component at a time, with small testable steps.
+
+## Progress
+
+- [x] **1. Load a ROM and print its cartridge header**: title, cartridge type, ROM size and header checksum
+- [x] **2. Memory bus and memory map**
+  - [x] Cartridge ROM (`0000-7FFF`)
+  - [x] VRAM (`8000-9FFF`)
+  - [x] WRAM (`C000-DFFF`) and its echo (`E000-FDFF`)
+  - [x] OAM (`FE00-FE9F`), with the unusable area `FEA0-FEFF`
+  - [x] I/O registers (`FF00-FF7F`), plain storage for now
+  - [x] HRAM (`FF80-FFFE`) and the IE register (`FFFF`)
+  - [x] Unit tests for the bus and the cartridge
+- [ ] **3. CPU (SM83)**: registers, flags, opcodes, then the `CB` prefix. Validated with Blargg's `cpu_instrs` and Gameboy Doctor logs.
+- [ ] **4. Timer and interrupts**
+- [ ] **5. PPU (graphics)**: background, window, sprites. Validated with `dmg-acid2`, then a real game.
+- [ ] **6. Memory bank controllers** (MBC1, MBC3, MBC5) and battery saves, up to Pokémon Red/Blue
+- [ ] **7. APU (sound)**
+- [ ] **8. Game Boy Color**
+
+## How it works
+
+### The big picture
+
+The Game Boy CPU only knows one thing: memory addresses. Everything it does is reading or writing one byte at an address from `0x0000` to `0xFFFF`. Behind those 65,536 addresses sit different chips: the cartridge, the work RAM, the video RAM, the hardware registers…
+
+The **bus** is the switchboard between them. It looks at the address and forwards the request to the right chip, a bit like a web router sends each URL to the right controller.
+
+```mermaid
+flowchart LR
+    CPU["CPU (SM83)<br/><i>step 3</i>"] -- "read(address)<br/>write(address, value)" --> BUS
+
+    subgraph BUS["Bus: the memory map"]
+        direction TB
+        VRAM["VRAM<br/>8000-9FFF"]
+        WRAM["WRAM<br/>C000-DFFF<br/>(echo E000-FDFF)"]
+        OAM["OAM<br/>FE00-FE9F"]
+        IO["I/O registers<br/>FF00-FF7F"]
+        HRAM["HRAM + IE<br/>FF80-FFFF"]
+    end
+
+    BUS -- "0000-7FFF" --> CART["Cartridge<br/>ROM"]
+
+    IO -.-> PPU["PPU<br/><i>step 5</i>"]
+    IO -.-> TIMER["Timer<br/><i>step 4</i>"]
+    IO -.-> APU["APU<br/><i>step 7</i>"]
+
+    classDef planned stroke-dasharray: 5 5
+    class CPU,PPU,TIMER,APU planned
+```
+
+Dashed boxes are not written yet. For now, the RAM areas and the I/O registers are plain byte arrays inside the bus. Later, each component will take over its own registers. For example, writing to `FF46` will start a copy into the OAM, and reading `FF44` will return the line the screen is drawing.
+
+### Following one read
+
+Each area is a fixed-size array. To find the right cell, the bus subtracts the start of the area from the address:
+
+```mermaid
+sequenceDiagram
+    participant CPU
+    participant Bus
+    participant WRAM as wram array (0x2000 bytes)
+    CPU->>Bus: read(0xC005)
+    Note over Bus: 0xC005 is in C000-DFFF<br/>index = 0xC005 - 0xC000 = 5
+    Bus->>WRAM: wram[5]
+    WRAM-->>Bus: 0x42
+    Bus-->>CPU: 0x42
+```
+
+The echo area `E000-FDFF` reaches the same chip, so `0xE005 - 0xE000 = 5` lands on the same cell as `0xC005`.
+
+### Memory map
+
+| Range | Size | Area | Used for | Status |
+|---|---|---|---|---|
+| `0000-7FFF` | 32 KiB | Cartridge ROM | the game's code and data | ✅ read |
+| `8000-9FFF` | 8 KiB | VRAM | tiles (8×8 pixel drawings) and background maps | ✅ |
+| `A000-BFFF` | 8 KiB | Cartridge RAM | battery-backed saves | step 6 |
+| `C000-DFFF` | 8 KiB | WRAM | the game's working memory | ✅ |
+| `E000-FDFF` | | Echo RAM | mirror of `C000-DDFF` | ✅ |
+| `FE00-FE9F` | 160 B | OAM | 40 sprites × 4 bytes (Y, X, tile, options) | ✅ |
+| `FEA0-FEFF` | | Unusable | reads `0xFF` | ✅ |
+| `FF00-FF7F` | 128 B | I/O registers | joypad, serial, timer, sound, screen | ✅ storage only |
+| `FF80-FFFE` | 127 B | HRAM | small fast RAM inside the CPU | ✅ |
+| `FFFF` | 1 B | IE | which interrupts are enabled | ✅ |
+
+Size of an area = end − start + 1. For example, VRAM is `0x9FFF - 0x8000 + 1 = 0x2000` bytes (8 KiB).
+
+### The main loop (from step 3)
+
+```mermaid
+flowchart LR
+    A["CPU runs<br/>one instruction"] --> B["it returns the number<br/>of cycles it took"]
+    B --> C["timer, PPU and APU<br/>advance by the same cycles"]
+    C --> A
+```
+
+The CPU never talks to the other components directly: it only goes through the bus.
+
+## Project layout
+
+```
+src/
+  main.cpp        entry point: loads a ROM and prints its header
+  cartridge.*     ROM loading (later: memory bank controllers and saves)
+  bus.*           memory map: read(address) / write(address, value)
+  cpu.*           planned: SM83 CPU
+  ppu.*           planned: graphics
+  timer.*         planned: timer and DIV
+  apu.*           planned: sound
+  joypad.*        planned: buttons
+tests/            unit tests (doctest)
+```
+
+One hardware component is one class. The core sources are built as the `emu_core` library, shared by the emulator and the tests.
+
+## Building
+
+Requirements: CMake 3.25+ and a C++20 compiler (Clang, GCC or MSVC). The [doctest](https://github.com/doctest/doctest) test framework is downloaded automatically by CMake.
+
+```bash
+cmake -S . -B build
+cmake --build build
+```
+
+Debug is the default build type. On Clang and GCC it enables AddressSanitizer and UndefinedBehaviorSanitizer, which stop the program at the first out-of-bounds access.
+
+Run the emulator on a ROM:
+
+```bash
+./build/emu-gb path/to/cpu_instrs.gb
+```
+
+```
+ROM : cpu_instrs.gb
+ROM size: 65536 bytes
+Title: CPU_INSTRS
+Type: 01 (MBC1)
+Header ROM size: 65536 (OK)
+Header checksum: 3B (OK)
+```
+
+Run the unit tests:
+
+```bash
+ctest --test-dir build --output-on-failure
+```
+
+## ROMs
+
+No ROM or boot ROM is included in this repository. Use ROMs you own, or freely distributed test ROMs:
+
+- [Blargg's test ROMs](https://github.com/retrio/gb-test-roms) (`cpu_instrs`…)
+- [Mooneye test suite](https://github.com/Gekkio/mooneye-test-suite)
+- [dmg-acid2](https://github.com/mattcurrie/dmg-acid2)
+- The [game-boy-test-roms](https://github.com/c-sp/game-boy-test-roms) collection gathers most of them.
+
+The emulator does not need a boot ROM. At startup, it sets the registers to the values the boot ROM leaves behind.
+
+## Resources
+
+- [Pan Docs](https://gbdev.io/pandocs/): the hardware reference
+- [Opcode tables](https://gbdev.io/gb-opcodes/optables/)
+- [Gameboy Doctor](https://github.com/robert/gameboy-doctor): compares CPU logs line by line
+
+## License
+
+[MIT](LICENSE)
