@@ -16,20 +16,28 @@ if(MSVC)
     add_compile_options(/W4)
 else()
     add_compile_options(-Wall -Wextra -Wpedantic)
-    # Debug: report out-of-bounds accesses and undefined behaviour at runtime
+    # Debug: report out-of-bounds accesses and undefined behaviour at runtime,
+    # and stop the program at the first one (so a failing test really fails)
     if(CMAKE_BUILD_TYPE STREQUAL "Debug")
-        add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer)
+        add_compile_options(-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer)
         add_link_options(-fsanitize=address,undefined)
     endif()
 endif()
 
-# --- Emulator ---------------------------------------------------------------
-# Add each new .cpp file to this list.
-add_executable(emu-gb
-    src/main.cpp
+# --- Emulator core (shared by the emulator and the tests) -------------------
+# Add each new component .cpp file (cpu, ppu, timer...) to this list.
+add_library(emu_core STATIC
     src/cartridge.cpp
     src/bus.cpp
 )
+# Anything that links emu_core can #include "bus.h", "cartridge.h"...
+target_include_directories(emu_core PUBLIC src)
+
+# --- Emulator ---------------------------------------------------------------
+add_executable(emu-gb
+    src/main.cpp
+)
+target_link_libraries(emu-gb PRIVATE emu_core)
 
 # --- Unit tests (doctest) ---------------------------------------------------
 include(FetchContent)
@@ -44,8 +52,10 @@ FetchContent_MakeAvailable(doctest)
 # Add each new test file to this list.
 add_executable(emu-gb-tests
     tests/test_main.cpp
+    tests/test_cartridge.cpp
+    tests/test_bus.cpp
 )
-target_link_libraries(emu-gb-tests PRIVATE doctest::doctest)
+target_link_libraries(emu-gb-tests PRIVATE emu_core doctest::doctest)
 
 enable_testing()
 add_test(NAME unit-tests COMMAND emu-gb-tests)

@@ -1,0 +1,148 @@
+#include <doctest/doctest.h>
+#include "bus.h"
+#include "test_helpers.h"
+
+#include <filesystem>
+
+// Most tests use an unloaded cartridge: it reads 0xFF everywhere,
+// which is enough to test the RAM areas without a ROM file.
+
+TEST_CASE("Bus: ROM reads 0000-7FFF go to the cartridge") {
+    std::string path = write_temp_file("emu-gb-test-bus-rom.gb", make_numbered_rom());
+    Cartridge cart;
+    REQUIRE(cart.load(path));
+    Bus bus(cart);
+    CHECK(bus.read(0x0000) == 0x00);
+    CHECK(bus.read(0x0134) == 0x34);
+    CHECK(bus.read(0x7FFF) == 0xFF);
+    std::filesystem::remove(path);
+}
+
+TEST_CASE("Bus: writes to the ROM area do not change the ROM") {
+    Cartridge cart;
+    Bus bus(cart);
+    bus.write(0x0000, 0x12);
+    bus.write(0x2000, 0x34);   // games write here to switch ROM banks (MBC, step 6)
+    bus.write(0x7FFF, 0x56);
+    CHECK(bus.read(0x0000) == 0xFF);
+    CHECK(bus.read(0x2000) == 0xFF);
+    CHECK(bus.read(0x7FFF) == 0xFF);
+}
+
+TEST_CASE("Bus: RAM areas start at zero") {
+    Cartridge cart;
+    Bus bus(cart);
+    CHECK(bus.read(0x8000) == 0x00);   // VRAM
+    CHECK(bus.read(0xC000) == 0x00);   // WRAM
+    CHECK(bus.read(0xFE00) == 0x00);   // OAM
+    CHECK(bus.read(0xFF00) == 0x00);   // I/O
+    CHECK(bus.read(0xFF80) == 0x00);   // HRAM
+    CHECK(bus.read(0xFFFF) == 0x00);   // IE
+}
+
+TEST_CASE("Bus: WRAM C000-DFFF keeps what is written") {
+    Cartridge cart;
+    Bus bus(cart);
+    bus.write(0xC000, 0x42);
+    bus.write(0xD123, 0x99);
+    bus.write(0xDFFF, 0x07);
+    CHECK(bus.read(0xC000) == 0x42);
+    CHECK(bus.read(0xD123) == 0x99);
+    CHECK(bus.read(0xDFFF) == 0x07);
+}
+
+TEST_CASE("Bus: echo RAM E000-FDFF mirrors C000-DDFF") {
+    Cartridge cart;
+    Bus bus(cart);
+
+    SUBCASE("a write to WRAM shows in the echo") {
+        bus.write(0xC005, 0x42);
+        bus.write(0xDDFF, 0x77);
+        CHECK(bus.read(0xE005) == 0x42);
+        CHECK(bus.read(0xFDFF) == 0x77);
+    }
+    SUBCASE("a write to the echo shows in WRAM") {
+        bus.write(0xE010, 0x55);
+        bus.write(0xFDFF, 0x66);
+        CHECK(bus.read(0xC010) == 0x55);
+        CHECK(bus.read(0xDDFF) == 0x66);
+    }
+}
+
+TEST_CASE("Bus: VRAM 8000-9FFF keeps what is written") {
+    Cartridge cart;
+    Bus bus(cart);
+    bus.write(0x8000, 0x3C);
+    bus.write(0x9FFF, 0x7E);
+    CHECK(bus.read(0x8000) == 0x3C);
+    CHECK(bus.read(0x9FFF) == 0x7E);
+}
+
+TEST_CASE("Bus: OAM FE00-FE9F keeps what is written") {
+    Cartridge cart;
+    Bus bus(cart);
+    bus.write(0xFE00, 0x50);   // Y of sprite 0
+    bus.write(0xFE9F, 0x20);   // options of sprite 39
+    CHECK(bus.read(0xFE00) == 0x50);
+    CHECK(bus.read(0xFE9F) == 0x20);
+}
+
+TEST_CASE("Bus: FEA0-FEFF is unusable") {
+    Cartridge cart;
+    Bus bus(cart);
+    bus.write(0xFEA0, 0x11);
+    bus.write(0xFEFF, 0x22);
+    CHECK(bus.read(0xFEA0) == 0xFF);
+    CHECK(bus.read(0xFEFF) == 0xFF);
+}
+
+TEST_CASE("Bus: I/O registers FF00-FF7F keep what is written") {
+    Cartridge cart;
+    Bus bus(cart);
+    bus.write(0xFF00, 0x30);
+    bus.write(0xFF02, 0x81);   // serial control: Blargg prints its results this way
+    bus.write(0xFF46, 0xC3);   // OAM DMA: Pokemon Red writes C3 here
+    bus.write(0xFF7F, 0x99);
+    CHECK(bus.read(0xFF00) == 0x30);
+    CHECK(bus.read(0xFF02) == 0x81);
+    CHECK(bus.read(0xFF46) == 0xC3);
+    CHECK(bus.read(0xFF7F) == 0x99);
+}
+
+TEST_CASE("Bus: HRAM FF80-FFFE keeps what is written") {
+    Cartridge cart;
+    Bus bus(cart);
+    bus.write(0xFF80, 0x12);
+    bus.write(0xFFFE, 0x34);
+    CHECK(bus.read(0xFF80) == 0x12);
+    CHECK(bus.read(0xFFFE) == 0x34);
+}
+
+TEST_CASE("Bus: IE register FFFF keeps what is written") {
+    Cartridge cart;
+    Bus bus(cart);
+    bus.write(0xFFFF, 0x0D);   // Pokemon Red enables VBlank, Timer and Serial
+    CHECK(bus.read(0xFFFF) == 0x0D);
+}
+
+TEST_CASE("Bus: neighbouring areas do not overlap") {
+    Cartridge cart;
+    Bus bus(cart);
+    bus.write(0xDFFF, 0xCC);   // last WRAM byte
+    bus.write(0xFF7F, 0xAA);   // last I/O register
+    bus.write(0xFFFE, 0xBB);   // last HRAM byte
+    CHECK(bus.read(0xDFFF) == 0xCC);   // still intact after the other writes
+    CHECK(bus.read(0xFF7F) == 0xAA);
+    CHECK(bus.read(0xFF80) == 0x00);   // first HRAM byte
+    CHECK(bus.read(0xFFFF) == 0x00);   // IE
+    CHECK(bus.read(0xFE00) == 0x00);   // first OAM byte (not the end of the echo)
+}
+
+TEST_CASE("Bus: cartridge RAM A000-BFFF is not wired yet") {
+    // Comes with the MBC at step 6. Until then it reads 0xFF.
+    Cartridge cart;
+    Bus bus(cart);
+    bus.write(0xA000, 0x12);
+    CHECK(bus.read(0xA000) == 0xFF);
+    CHECK(bus.read(0xBFFF) == 0xFF);
+}
