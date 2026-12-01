@@ -7,10 +7,10 @@
 int main(int argc, char **argv) {
     // 1. Check that a ROM path was given on the command line
     if (argc < 2) {
-        std::cerr << "Usage: emu-gb <rom>\n" << std::endl;
+        std::cerr << "Usage: emu-gb <rom>" << std::endl;
         return 1;
     }
-    std::cout << "ROM : " << argv[1] << '\n' << std::endl;
+    std::cout << "ROM : " << argv[1] << std::endl;
 
     // 2. Load the ROM into the cartridge (open, read, check size)
     Cartridge cart;
@@ -19,11 +19,11 @@ int main(int argc, char **argv) {
         // load() already printed the reason
         return 1;
     }
-    std::cout << "ROM size: " << cart.size() << " octets\n";
+    std::cout << "ROM size: " << cart.size() << " bytes\n";
 
-    // 6. Title: ASCII bytes at 0x0134-0x0143, padded with 0x00 (stop at the first one)
+    // 3. Title: ASCII bytes at 0x0134-0x0143, padded with 0x00 (stop at the first one)
     std::string title;
-    for (int i = 0x0134; i <= 0x0143; i++) {
+    for (uint16_t i = 0x0134; i <= 0x0143; i++) {
         if (cart.read(i) == 0) {
             break;
         }
@@ -31,7 +31,7 @@ int main(int argc, char **argv) {
     }
     std::cout << "Title: " << title << std::endl;
 
-    // 7. Cartridge type at 0x0147: which memory controller (MBC) the cartridge uses
+    // 4. Cartridge type at 0x0147: which memory controller (MBC) the cartridge uses
     uint8_t type = cart.read(0x0147);
     std::string name;
     switch (type) {
@@ -47,13 +47,13 @@ int main(int argc, char **argv) {
     std::cout << std::format("Type: {:02X} ({})\n", type, name);
 
     uint32_t expected = 32768u << cart.read(0x0148);
-    std::cout << "Header ROM size: " << expected << (expected == cart.size() ? " (OK)" : "(MISMATCH)") << std::endl;
+    std::cout << "Header ROM size: " << expected << (expected == cart.size() ? " (OK)" : " (MISMATCH)") << std::endl;
 
     uint8_t x = 0;
-    for (int i = 0x0134; i <= 0x014C; i++) {
+    for (uint16_t i = 0x0134; i <= 0x014C; i++) {
         x = static_cast<uint8_t>(x - cart.read(i) - 1);
     }
-    std::cout << std::format("Header checksum: {:02X} ({})\n", x, x == cart.read(0x014D) ? "OK" : "(MISMATCH)");
+    std::cout << std::format("Header checksum: {:02X} ({})\n", x, x == cart.read(0x014D) ? "OK" : "MISMATCH");
     
     return 0;
 }

@@ -21,8 +21,12 @@ bool Cartridge::load(const std::string& path) {
     auto size = std::filesystem::file_size(path);
     rom.resize(size);
 
-    // Fill rom with the file's bytes (same line as in main.cpp)
+    // Fill rom with the file's bytes
     file.read(reinterpret_cast<char*>(rom.data()), rom.size());
+    if (!file) {
+        std::cerr << "Could not read " << path << '\n';
+        return false;   // failure: main will decide what to do
+    }
 
     // The header ends at 0x014F: a smaller file is not a valid ROM
     if (rom.size() < 0x150) {
