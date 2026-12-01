@@ -158,3 +158,20 @@ TEST_CASE("Bus: cartridge RAM A000-BFFF is not wired yet") {
     CHECK(bus.read(0xA000) == 0xFF);
     CHECK(bus.read(0xBFFF) == 0xFF);
 }
+
+TEST_CASE("Bus: FF04-FF07 reach the timer, which rings through IF") {
+    Cartridge cart;
+    Bus bus(cart);
+    bus.write(0xFF06, 0x80); // TMA
+    bus.write(0xFF05, 0xFF); // TIMA, one step before the overflow
+    bus.write(0xFF07, 0x05); // on, 16 cycles
+    CHECK(bus.read(0xFF07) == 0x05);
+    CHECK((bus.read(0xFF0F) & 0x04) == 0);
+    bus.tick(16);
+    CHECK(bus.read(0xFF05) == 0x80);       // restarted from TMA
+    CHECK((bus.read(0xFF0F) & 0x04) != 0); // the timer interrupt is requested
+    bus.tick(0x200);
+    CHECK(bus.read(0xFF04) == 0x02); // DIV moved with the same cycles
+    bus.write(0xFF04, 0x55);
+    CHECK(bus.read(0xFF04) == 0x00);
+}

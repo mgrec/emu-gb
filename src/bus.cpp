@@ -36,6 +36,10 @@ uint8_t Bus::read(uint16_t address) const {
         return 0x90;
     }
 
+    if (address >= 0xFF04 && address <= 0xFF07) {
+        return timer.read(address); // DIV, TIMA, TMA and TAC live in the timer
+    }
+
     if (address >= 0xFF00 && address <= 0xFF7F) {
         return io[address - 0xFF00];
     }
@@ -68,11 +72,21 @@ void Bus::write(uint16_t address, uint8_t value) {
         oam[address - 0xFE00] = value;
     }
 
+    if (address >= 0xFF04 && address <= 0xFF07) {
+        timer.write(address, value); // DIV, TIMA, TMA and TAC live in the timer
+    }
+
     if (address >= 0xFF00 && address <= 0xFF7F) {
         io[address - 0xFF00] = value;
     }
 
     if (address == 0xFF02 && value == 0x81) {
         std::cout << static_cast<char>(io[0x01]);
+    }
+}
+
+void Bus::tick(int cycles) {
+    if (timer.tick(cycles)) {
+        io[0x0F] = static_cast<uint8_t>(io[0x0F] | 0x04); // the timer rang: IF bit 2
     }
 }

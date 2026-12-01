@@ -90,9 +90,11 @@ int main(int argc, char** argv) {
             log_file << cpu.state() << '\n';
         }
         uint16_t pc_before = cpu.program_counter();
-        if (cpu.step() == 0) {
+        int cycles = cpu.step();
+        if (cycles == 0) {
             break;
         }
+        bus.tick(cycles); // the other chips advance by the same number of cycles
         steps++;
         // An instruction that jumps to its own address will run forever: stop here
         if (!cpu.is_halted() && cpu.program_counter() == pc_before) {
