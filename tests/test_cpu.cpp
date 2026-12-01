@@ -555,3 +555,166 @@ TEST_CASE("CPU: RETI returns like RET, EI takes 4 cycles") {
     CHECK(m.reg("PC") == "0103");
     CHECK(m.run(1) == 4);
 }
+
+// --- Logic --------------------------------------------------------------------
+
+TEST_CASE("CPU: OR combines A with a value and only keeps Z") {
+    SUBCASE("0F | F0 = FF, every flag cleared") {
+        Machine m({0x3E, 0x0F, 0x0E, 0xF0, 0xB1}); // LD A,0F / LD C,F0 / OR A,C
+        m.run(2);
+        CHECK(m.run(1) == 4);
+        CHECK(m.reg("A") == "FF");
+        CHECK(m.reg("F") == "00");
+    }
+    SUBCASE("00 | 00 = 00, only Z set") {
+        Machine m({0x3E, 0x00, 0x06, 0x00, 0xB0}); // LD A,00 / LD B,00 / OR A,B
+        m.run(3);
+        CHECK(m.reg("A") == "00");
+        CHECK(m.reg("F") == "80");
+    }
+    SUBCASE("every OR opcode reads its own operand") {
+        // OR A,r for B C D E H L A: start from A = 00 and one bit per register
+        const uint8_t opcodes[7] = {0xB0, 0xB1, 0xB2, 0xB3, 0xB4, 0xB5, 0xB7};
+        const uint8_t loads[7] = {0x06, 0x0E, 0x16, 0x1E, 0x26, 0x2E, 0x3E};
+        for (int i = 0; i < 7; i++) {
+            CAPTURE(i);
+            // LD A,00 / LD r,0x40 / OR A,r  (for OR A,A the load sets A itself)
+            Machine m({0x3E, 0x00, loads[i], 0x40, opcodes[i]});
+            m.run(2);
+            CHECK(m.run(1) == 4);
+            CHECK(m.reg("A") == "40");
+        }
+    }
+    SUBCASE("OR [HL] and OR n8 take 8 cycles") {
+        // LD HL,C000 / LD [HL],03 / LD A,10 / OR A,[HL] / OR A,n8 80
+        Machine m({0x21, 0x00, 0xC0, 0x36, 0x03, 0x3E, 0x10, 0xB6, 0xF6, 0x80});
+        m.run(3);
+        CHECK(m.run(1) == 8);
+        CHECK(m.reg("A") == "13");
+        CHECK(m.run(1) == 8);
+        CHECK(m.reg("A") == "93");
+    }
+}
+
+// --- Compare ------------------------------------------------------------------
+
+TEST_CASE("CPU: CP compares A without changing it") {
+    SUBCASE("equal: Z and N") {
+        Machine m({0x3E, 0x11, 0xFE, 0x11}); // LD A,11 / CP A,11
+        m.run(1);
+        CHECK(m.run(1) == 8);
+        CHECK(m.reg("A") == "11");
+        CHECK(m.reg("F") == "C0");
+    }
+    SUBCASE("A smaller: N, H and C") {
+        Machine m({0x3E, 0x05, 0xFE, 0x07}); // LD A,05 / CP A,07
+        m.run(2);
+        CHECK(m.reg("A") == "05");
+        CHECK(m.reg("F") == "70");
+    }
+    SUBCASE("Pokemon's console check on a Game Boy: 01 against 11") {
+        Machine m({0x3E, 0x01, 0xFE, 0x11}); // LD A,01 / CP A,11
+        m.run(2);
+        CHECK(m.reg("F") == "50"); // N C: not equal, A smaller, no half borrow
+    }
+    SUBCASE("A bigger: only N") {
+        Machine m({0x3E, 0x20, 0x06, 0x10, 0xB8}); // LD A,20 / LD B,10 / CP A,B
+        m.run(2);
+        CHECK(m.run(1) == 4);
+        CHECK(m.reg("F") == "40");
+    }
+    SUBCASE("every CP opcode reads its own operand") {
+        const uint8_t opcodes[6] = {0xB8, 0xB9, 0xBA, 0xBB, 0xBC, 0xBD};
+        const uint8_t loads[6] = {0x06, 0x0E, 0x16, 0x1E, 0x26, 0x2E};
+        for (int i = 0; i < 6; i++) {
+            CAPTURE(i);
+            // LD A,42 / LD r,42 / CP A,r: equal, so Z must be set
+            Machine m({0x3E, 0x42, loads[i], 0x42, opcodes[i]});
+            m.run(3);
+            CHECK(m.reg("F") == "C0");
+        }
+    }
+    SUBCASE("CP A,A is always equal, CP A,[HL] takes 8 cycles") {
+        // LD HL,C000 / LD [HL],30 / LD A,30 / CP A,[HL] / CP A,A
+        Machine m({0x21, 0x00, 0xC0, 0x36, 0x30, 0x3E, 0x30, 0xBE, 0xBF});
+        m.run(3);
+        CHECK(m.run(1) == 8);
+        CHECK(m.reg("F") == "C0");
+        CHECK(m.run(1) == 4);
+        CHECK(m.reg("F") == "C0");
+    }
+}
+
+TEST_CASE("CPU: AND keeps the bits set in both, with H always set") {
+    SUBCASE("0F & 3C = 0C: only H") {
+        Machine m({0x3E, 0x0F, 0xE6, 0x3C}); // LD A,0F / AND A,3C
+        m.run(1);
+        CHECK(m.run(1) == 8);
+        CHECK(m.reg("A") == "0C");
+        CHECK(m.reg("F") == "20");
+    }
+    SUBCASE("F0 & 0F = 00: Z and H") {
+        Machine m({0x3E, 0xF0, 0x06, 0x0F, 0xA0}); // LD A,F0 / LD B,0F / AND A,B
+        m.run(2);
+        CHECK(m.run(1) == 4);
+        CHECK(m.reg("A") == "00");
+        CHECK(m.reg("F") == "A0");
+    }
+    SUBCASE("every AND opcode reads its own operand") {
+        const uint8_t opcodes[6] = {0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5};
+        const uint8_t loads[6] = {0x06, 0x0E, 0x16, 0x1E, 0x26, 0x2E};
+        for (int i = 0; i < 6; i++) {
+            CAPTURE(i);
+            // LD A,FF / LD r,24 / AND A,r
+            Machine m({0x3E, 0xFF, loads[i], 0x24, opcodes[i]});
+            m.run(3);
+            CHECK(m.reg("A") == "24");
+        }
+    }
+    SUBCASE("AND A,[HL] takes 8 cycles, AND A,A keeps A") {
+        // LD HL,C000 / LD [HL],0F / LD A,3C / AND A,[HL] / AND A,A
+        Machine m({0x21, 0x00, 0xC0, 0x36, 0x0F, 0x3E, 0x3C, 0xA6, 0xA7});
+        m.run(3);
+        CHECK(m.run(1) == 8);
+        CHECK(m.reg("A") == "0C");
+        CHECK(m.run(1) == 4);
+        CHECK(m.reg("A") == "0C");
+    }
+}
+
+TEST_CASE("CPU: XOR keeps the bits that differ") {
+    SUBCASE("0F ^ 3C = 33, every flag cleared") {
+        Machine m({0x3E, 0x0F, 0x0E, 0x3C, 0xA9}); // LD A,0F / LD C,3C / XOR A,C
+        m.run(2);
+        CHECK(m.run(1) == 4);
+        CHECK(m.reg("A") == "33");
+        CHECK(m.reg("F") == "00");
+    }
+    SUBCASE("XOR A,A always gives 00 with Z set") {
+        Machine m({0x3E, 0x5A, 0xAF}); // LD A,5A / XOR A,A
+        m.run(2);
+        CHECK(m.reg("A") == "00");
+        CHECK(m.reg("F") == "80");
+    }
+    SUBCASE("every XOR opcode reads its own operand") {
+        const uint8_t opcodes[6] = {0xA8, 0xA9, 0xAA, 0xAB, 0xAC, 0xAD};
+        const uint8_t loads[6] = {0x06, 0x0E, 0x16, 0x1E, 0x26, 0x2E};
+        for (int i = 0; i < 6; i++) {
+            CAPTURE(i);
+            // LD A,FF / LD r,0F / XOR A,r
+            Machine m({0x3E, 0xFF, loads[i], 0x0F, opcodes[i]});
+            m.run(3);
+            CHECK(m.reg("A") == "F0");
+        }
+    }
+    SUBCASE("XOR A,[HL] and XOR A,n8 take 8 cycles") {
+        // LD HL,C000 / LD [HL],0F / LD A,FF / XOR A,[HL] / XOR A,n8 F0
+        Machine m({0x21, 0x00, 0xC0, 0x36, 0x0F, 0x3E, 0xFF, 0xAE, 0xEE, 0xF0});
+        m.run(3);
+        CHECK(m.run(1) == 8);
+        CHECK(m.reg("A") == "F0");
+        CHECK(m.run(1) == 8);
+        CHECK(m.reg("A") == "00");
+        CHECK(m.reg("F") == "80");
+    }
+}

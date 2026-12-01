@@ -643,6 +643,148 @@ int Cpu::step() {
             ime = true;
             return 4;
 
+        case 0xB1: // OR C
+            a = a | c;
+            f = 0;
+            if (a == 0) {
+                f = f | 0x80;
+            }
+            return 4;
+
+        // --- OR: the other registers, same steps as OR C ---------------------
+        case 0xB0: // OR A, B
+            or_a(b);
+            return 4;
+        case 0xB2: // OR A, D
+            or_a(d);
+            return 4;
+        case 0xB3: // OR A, E
+            or_a(e);
+            return 4;
+        case 0xB4: // OR A, H
+            or_a(h);
+            return 4;
+        case 0xB5: // OR A, L
+            or_a(l);
+            return 4;
+        case 0xB6: // OR A, [HL]
+            or_a(bus.read(hl()));
+            return 8;
+        case 0xB7: // OR A, A
+            or_a(a);
+            return 4;
+        case 0xF6: // OR A, n8
+            or_a(fetch());
+            return 8;
+        case 0xFE: { // CP A, n8
+            uint8_t value = fetch();
+            f = 0x40;
+            if (a == value) {
+                f = f | 0x80;
+            }
+            if ((a & 0x0F) < (value & 0x0F)) {
+                f = f | 0x20;
+            }
+            if (a < value) {
+                f = f | 0x10;
+            }
+            return 8;
+        }
+        case 0xE6: { // AND A, n8
+            uint8_t value = fetch();
+            a = a & value;
+            f = 0x20;
+            if (a == 0) {
+                f = f | 0x80;
+            }
+            return 8;
+        }
+
+        // --- AND: the other operands, same steps as AND A, n8 ----------------
+        case 0xA0: // AND A, B
+            and_a(b);
+            return 4;
+        case 0xA1: // AND A, C
+            and_a(c);
+            return 4;
+        case 0xA2: // AND A, D
+            and_a(d);
+            return 4;
+        case 0xA3: // AND A, E
+            and_a(e);
+            return 4;
+        case 0xA4: // AND A, H
+            and_a(h);
+            return 4;
+        case 0xA5: // AND A, L
+            and_a(l);
+            return 4;
+        case 0xA6: // AND A, [HL]
+            and_a(bus.read(hl()));
+            return 8;
+        case 0xA7: // AND A, A
+            and_a(a);
+            return 4;
+
+        // --- CP: the other operands, same steps as CP A, n8 ------------------
+        case 0xB8: // CP A, B
+            cp_a(b);
+            return 4;
+        case 0xB9: // CP A, C
+            cp_a(c);
+            return 4;
+        case 0xBA: // CP A, D
+            cp_a(d);
+            return 4;
+        case 0xBB: // CP A, E
+            cp_a(e);
+            return 4;
+        case 0xBC: // CP A, H
+            cp_a(h);
+            return 4;
+        case 0xBD: // CP A, L
+            cp_a(l);
+            return 4;
+        case 0xBE: // CP A, [HL]
+            cp_a(bus.read(hl()));
+            return 8;
+        case 0xBF: // CP A, A
+            cp_a(a);
+            return 4;
+        case 0xA9: // XOR A, C
+            a = a ^ c;
+            f = 0;
+            if (a == 0) {
+                f = f | 0x80;
+            }
+            return 4;
+
+        // --- XOR: the other operands, same steps as XOR A, C -----------------
+        case 0xA8: // XOR A, B
+            xor_a(b);
+            return 4;
+        case 0xAA: // XOR A, D
+            xor_a(d);
+            return 4;
+        case 0xAB: // XOR A, E
+            xor_a(e);
+            return 4;
+        case 0xAC: // XOR A, H
+            xor_a(h);
+            return 4;
+        case 0xAD: // XOR A, L
+            xor_a(l);
+            return 4;
+        case 0xAE: // XOR A, [HL]
+            xor_a(bus.read(hl()));
+            return 8;
+        case 0xAF: // XOR A, A: always 0, a common way to clear A
+            xor_a(a);
+            return 4;
+        case 0xEE: // XOR A, n8
+            xor_a(fetch());
+            return 8;
+
         default:
             std::cerr << std::format("Unknown opcode {:02X} at {:04X}\n", opcode, pc - 1);
             return 0;
@@ -698,6 +840,43 @@ uint8_t Cpu::dec8(uint8_t value) {
         f = f | 0x20; // H: the low 4 bits borrowed (0 became F)
     }
     return result;
+}
+
+void Cpu::or_a(uint8_t value) {
+    a = static_cast<uint8_t>(a | value);
+    f = 0; // N, H and C are always 0
+    if (a == 0) {
+        f = f | 0x80; // Z: the result is 0
+    }
+}
+
+void Cpu::and_a(uint8_t value) {
+    a = static_cast<uint8_t>(a & value);
+    f = 0x20; // H is always 1 for AND, N and C are 0
+    if (a == 0) {
+        f = f | 0x80; // Z: the result is 0
+    }
+}
+
+void Cpu::xor_a(uint8_t value) {
+    a = static_cast<uint8_t>(a ^ value);
+    f = 0; // N, H and C are always 0
+    if (a == 0) {
+        f = f | 0x80; // Z: the result is 0
+    }
+}
+
+void Cpu::cp_a(uint8_t value) {
+    f = 0x40; // N: it is a subtraction
+    if (a == value) {
+        f = f | 0x80; // Z: A equals value
+    }
+    if ((a & 0x0F) < (value & 0x0F)) {
+        f = f | 0x20; // H: borrow on the low 4 bits
+    }
+    if (a < value) {
+        f = f | 0x10; // C: A is smaller than value
+    }
 }
 
 uint16_t Cpu::af() const { return static_cast<uint16_t>((a << 8) | f); }

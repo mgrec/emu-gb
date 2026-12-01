@@ -23,13 +23,13 @@ This is a personal, non-commercial learning project. The goal is to understand h
   - [x] Interrupt switch: `DI` and `EI`
   - [x] I/O shortcuts: `LDH`
   - [x] The stack: `CALL`, `RET`, `RETI`, `PUSH`, `POP`, `RST`
-  - [ ] Logic: `AND`, `OR`, `XOR`
-  - [ ] Arithmetic: `ADD`, `ADC`, `SUB`, `SBC`, `CP`
+  - [x] Logic: `AND`, `OR`, `XOR`
+  - [ ] Arithmetic: `ADD`, `ADC`, `SUB`, `SBC`, `CP` (`CP` done)
   - [ ] Rotations and the rest: `RLCA`, `DAA`, `CPL`, `SCF`, `CCF`, `HALT`…
   - [ ] `CB` prefix: 256 bit operations
   - [ ] Blargg `cpu_instrs`: 0 of 11 tests passing
 
-  **156 of 245** instructions written. Gameboy Doctor matches the reference for 16,506 lines on every Blargg test.
+  **192 of 245** instructions written. Gameboy Doctor matches the reference for 31,343 lines on every Blargg test.
 - [ ] **4. Timer and interrupts**
 - [ ] **5. PPU (graphics)**: background, window, sprites. Validated with `dmg-acid2`, then a real game.
 - [ ] **6. Memory bank controllers** (MBC1, MBC3, MBC5) and battery saves, up to Pokémon Red/Blue
