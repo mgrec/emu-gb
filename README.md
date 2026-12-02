@@ -42,9 +42,9 @@ This is a personal, non-commercial learning project. The goal is to understand h
   - [x] Open a window with SDL3
   - [x] Show a 160 × 144 image in the window (a test pattern of the 4 shades for now)
   - [x] `PPU` class: LY and the screen timing (scanlines, VBlank and its interrupt)
-  - [x] Draw the background: VRAM tiles, tile map, scrolling and the BGP palette. Blargg tests now show their result on screen. (Only the map at `9800` and the tiles at `8000` for now: the other LCDC choices come with the window layer.)
+  - [x] Draw the background: VRAM tiles, tile map, scrolling and the BGP palette. Blargg tests now show their result on screen.
   - [x] Main loop at the screen's pace: the CPU and the screen run together, one image every 70,224 cycles, 59.7 images per second
-  - [ ] The window layer
+  - [x] The window layer (WY, WX and its own line counter) and the rest of LCDC: both tile maps (`9800` / `9C00`), both tile layouts (`8000` / `8800`), background and screen on/off
   - [ ] Sprites: OAM and the OAM DMA copy
   - [ ] Buttons
   - [ ] `dmg-acid2`, then Tetris playable
@@ -83,7 +83,7 @@ flowchart LR
     class APU planned
 ```
 
-Dashed boxes are not written yet. The RAM areas are plain byte arrays inside the bus, except the VRAM: it lives in the PPU, which reads it all the time to draw. Each component takes over its own I/O registers: `FF04-FF07` go to the timer; `FF40`, `FF42`, `FF43` and `FF47` (LCDC, SCY, SCX, BGP) and `FF44` (LY, the line being drawn) go to the PPU. The other registers are plain storage for now. Later, for example, writing to `FF46` will start a copy into the OAM.
+Dashed boxes are not written yet. The RAM areas are plain byte arrays inside the bus, except the VRAM: it lives in the PPU, which reads it all the time to draw. Each component takes over its own I/O registers: `FF04-FF07` go to the timer; `FF40`, `FF42`, `FF43`, `FF47`, `FF4A` and `FF4B` (LCDC, SCY, SCX, BGP, WY, WX) and `FF44` (LY, the line being drawn) go to the PPU. The other registers are plain storage for now. Later, for example, writing to `FF46` will start a copy into the OAM.
 
 ### Following one read
 
@@ -179,7 +179,7 @@ src/
   cartridge.*     ROM loading (later: memory bank controllers and saves)
   bus.*           memory map: read(address) / write(address, value)
   cpu.*           SM83 CPU: registers, fetch, one case per opcode
-  ppu.*           PPU: VRAM, LY, the scanline timing, the VBlank interrupt and the background
+  ppu.*           PPU: VRAM, LY, the scanline timing, the VBlank interrupt, the background and the window
   timer.*         timer: DIV, TIMA, TMA, TAC and the timer interrupt
   apu.*           planned: sound
   joypad.*        planned: buttons

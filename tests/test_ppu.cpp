@@ -154,3 +154,116 @@ TEST_CASE("PPU: VBlank lines draw nothing") {
     ppu.tick(456 * 154 * 2); // two whole images: lines 144-153 must not write past the frame
     CHECK(ppu.ly() == 0);
 }
+
+TEST_CASE("PPU: LCDC bit 3 picks the background map, 9800 or 9C00") {
+    Ppu ppu;
+    put_test_tile(ppu);
+    ppu.write(0xFF47, 0xE4);
+    ppu.write_vram(0x9C00, 0x01); // tile 1 in the second map only
+    ppu.tick(456);
+    CHECK(ppu.frame()[1] == lightest); // bit 3 off: map 9800, still empty
+    ppu.write(0xFF40, 0x99);           // 0x91 + bit 3
+    ppu.tick(456 * 154);               // one whole image later, line 0 again
+    CHECK(ppu.frame()[1] == dark);     // map 9C00: tile 1, row 0, pixel 1
+}
+
+TEST_CASE("PPU: LCDC bit 4 off numbers the tiles from -128 to 127 around 9000") {
+    Ppu ppu;
+    ppu.write(0xFF47, 0xE4);
+    ppu.write(0xFF40, 0x81);      // like 0x91 but bit 4 off: the "8800" layout
+    ppu.write_vram(0x9010, 0xFF); // tile 1 is now at 9000 + 1 * 16: row 0 all color 1
+    ppu.write_vram(0x8800, 0x00); // tile 0x80 (-128) is at 8800: row 0 all color 2
+    ppu.write_vram(0x8801, 0xFF);
+    ppu.write_vram(0x8010, 0x55); // what tile 1 would be in the "8000" layout: must not show
+    ppu.write_vram(0x9800, 0x01);
+    ppu.write_vram(0x9801, 0x80);
+    ppu.tick(456);
+    const uint32_t* frame = ppu.frame();
+    CHECK(frame[0] == light); // tile 1 read from 9010
+    CHECK(frame[1] == light);
+    CHECK(frame[8] == dark);      // tile 0x80 read from 8800 (-128 * 16 before 9000)
+    CHECK(frame[16] == lightest); // tile 0 is at 9000 here, and it is empty
+}
+
+TEST_CASE("PPU: the window covers the background from (WX - 7, WY), without scrolling") {
+    Ppu ppu;
+    put_test_tile(ppu);
+    ppu.write(0xFF47, 0xE4);
+    ppu.write(0xFF40, 0xF1);      // 0x91 + bit 5 (window on) + bit 6 (window map 9C00)
+    ppu.write_vram(0x9C00, 0x01); // first cell of the window's map: tile 1
+    ppu.write(0xFF4A, 2);         // WY: the window starts at line 2
+    ppu.write(0xFF4B, 7 + 8);     // WX: and at column 8
+    ppu.write(0xFF42, 8);         // SCY and SCX move the background, not the window
+    ppu.write(0xFF43, 8);
+    ppu.tick(456 * 3); // lines 0, 1 and 2
+    const uint32_t* frame = ppu.frame();
+    CHECK(frame[1 * 160 + 9] == lightest); // line 1: above the window
+    CHECK(frame[2 * 160 + 7] == lightest); // line 2, column 7: left of the window
+    const uint32_t expected[8] = {lightest, dark,    darkest, darkest,
+                                  darkest,  darkest, dark,    lightest};
+    for (int x = 0; x < 8; x++) {
+        CAPTURE(x);
+        CHECK(frame[2 * 160 + 8 + x] == expected[x]); // tile 1, row 0
+    }
+}
+
+TEST_CASE("PPU: the window's line counter only moves on lines where it is drawn") {
+    Ppu ppu;
+    put_test_tile(ppu);
+    ppu.write_vram(0x8014, 0x00); // tile 1, row 2: all color 2
+    ppu.write_vram(0x8015, 0xFF);
+    ppu.write(0xFF47, 0xE4);
+    ppu.write(0xFF40, 0xB1); // 0x91 + bit 5: window on, map 9800
+    ppu.write_vram(0x9800, 0x01);
+    ppu.write(0xFF4A, 0);   // WY = 0
+    ppu.write(0xFF4B, 7);   // WX = 7: column 0
+    ppu.tick(456 * 2);      // lines 0 and 1 draw window rows 0 and 1
+    ppu.write(0xFF4B, 200); // hide the window (off the right edge) for line 2
+    ppu.tick(456);
+    ppu.write(0xFF4B, 7); // show it again for line 3
+    ppu.tick(456);
+    const uint32_t* frame = ppu.frame();
+    CHECK(frame[1 * 160] == light); // line 1: window row 1, all color 1
+    CHECK(frame[3 * 160] == dark);  // line 3: window row 2, not row 3
+}
+
+TEST_CASE("PPU: the window stays hidden while LCDC bit 5 is off") {
+    Ppu ppu;
+    put_test_tile(ppu);
+    ppu.write(0xFF47, 0xE4);
+    ppu.write(0xFF40, 0xD1); // 0x91 + bit 6 only: window map 9C00, but window off
+    ppu.write_vram(0x9C00, 0x01);
+    ppu.write(0xFF4B, 7);
+    ppu.tick(456);
+    CHECK(ppu.frame()[1] == lightest); // the background (empty map 9800) shows
+}
+
+TEST_CASE("PPU: LCDC bit 0 off blanks the background and the window") {
+    Ppu ppu;
+    put_test_tile(ppu);
+    ppu.write_vram(0x9800, 0x01);
+    ppu.write(0xFF47, 0x1B); // reversed palette: color 0 would be the darkest
+    ppu.write(0xFF40, 0xB0); // 0x91 + window on, but bit 0 off
+    ppu.write(0xFF4B, 7);
+    ppu.tick(456);
+    const uint32_t* frame = ppu.frame();
+    for (int x = 0; x < 160; x++) {
+        CAPTURE(x);
+        CHECK(frame[x] == lightest); // always the lightest shade, whatever BGP says
+    }
+}
+
+TEST_CASE("PPU: LCDC bit 7 off stops the screen at line 0, without VBlank") {
+    Ppu ppu;
+    ppu.tick(456 * 5);
+    CHECK(ppu.ly() == 5);
+    ppu.write(0xFF40, 0x11);          // screen off, like Blargg's tests do
+    CHECK_FALSE(ppu.tick(70224 * 2)); // two images' worth of cycles: no ring
+    CHECK(ppu.ly() == 0);
+    ppu.write(0xFF40, 0x91); // screen on again: it starts over from line 0
+    ppu.tick(455);
+    CHECK(ppu.ly() == 0);
+    ppu.tick(1);
+    CHECK(ppu.ly() == 1);
+    CHECK(ppu.tick(456 * 143)); // and VBlank rings again at line 144
+}

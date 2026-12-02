@@ -20,7 +20,12 @@ private:
     uint8_t scy = 0;
     uint8_t scx = 0;
     uint8_t bgp = 0xFC;
+    uint8_t wy = 0;
+    uint8_t wx = 0;
+    uint8_t window_line = 0;                                       // the window's own line counter
     uint8_t tile_color(uint16_t tile_address, int x, int y) const; // color number 0-3 of one pixel
-    std::array<uint32_t, 160 * 144> framebuffer{};                 // the image being drawn
+    uint16_t
+    tile_data_address(uint8_t tile_number) const;  // where a background or window tile starts
+    std::array<uint32_t, 160 * 144> framebuffer{}; // the image being drawn
     void draw_line(); // draws line LY of the background into the framebuffer
 };

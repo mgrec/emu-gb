@@ -43,7 +43,8 @@ uint8_t Bus::read(uint16_t address) const {
         return timer.read(address); // DIV, TIMA, TMA and TAC live in the timer
     }
 
-    if (address == 0xFF40 || address == 0xFF42 || address == 0xFF43 || address == 0xFF47) {
+    if (address == 0xFF40 || address == 0xFF42 || address == 0xFF43 || address == 0xFF47 ||
+        address == 0xFF4A || address == 0xFF4B) {
         return ppu.read(address);
     }
 
@@ -83,7 +84,8 @@ void Bus::write(uint16_t address, uint8_t value) {
         timer.write(address, value); // DIV, TIMA, TMA and TAC live in the timer
     }
 
-    if (address == 0xFF40 || address == 0xFF42 || address == 0xFF43 || address == 0xFF47) {
+    if (address == 0xFF40 || address == 0xFF42 || address == 0xFF43 || address == 0xFF47 ||
+        address == 0xFF4A || address == 0xFF4B) {
         ppu.write(address, value);
     }
 

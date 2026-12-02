@@ -140,6 +140,12 @@ TEST_CASE("Bus: the screen registers LCDC, SCY, SCX and BGP live in the PPU") {
     CHECK(bus.read(0xFF42) == 0x12);
     CHECK(bus.read(0xFF43) == 0x34);
     CHECK(bus.read(0xFF47) == 0xE4);
+    CHECK(bus.read(0xFF4A) == 0x00); // WY and WX: the window's position
+    CHECK(bus.read(0xFF4B) == 0x00);
+    bus.write(0xFF4A, 0x90);
+    bus.write(0xFF4B, 0x07);
+    CHECK(bus.read(0xFF4A) == 0x90);
+    CHECK(bus.read(0xFF4B) == 0x07);
     CHECK(bus.read(0xFF41) == 0x00); // the registers in between are not the PPU's yet
     CHECK(bus.read(0xFF46) == 0x00);
 }

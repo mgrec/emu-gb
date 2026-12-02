@@ -1,6 +1,12 @@
 #include "ppu.h"
 
 bool Ppu::tick(int cycles) {
+    if ((lcdc & 0x80) == 0) {
+        line = 0;
+        line_cycles = 0;
+        window_line = 0;
+        return false;
+    }
     bool vblank = false;
     line_cycles = line_cycles + cycles;
     while (line_cycles >= 456) {
@@ -14,6 +20,7 @@ bool Ppu::tick(int cycles) {
         }
         if (line == 154) {
             line = 0;
+            window_line = 0;
         }
     }
     return vblank;
@@ -33,6 +40,10 @@ uint8_t Ppu::read(uint16_t address) const {
             return scy;
         case 0xFF43:
             return scx;
+        case 0xFF4A:
+            return wy;
+        case 0xFF4B:
+            return wx;
         default:
             return bgp;
     }
@@ -48,6 +59,12 @@ void Ppu::write(uint16_t address, uint8_t value) {
             break;
         case 0xFF43:
             scx = value;
+            break;
+        case 0xFF4A:
+            wy = value;
+            break;
+        case 0xFF4B:
+            wx = value;
             break;
         default:
             bgp = value;
@@ -73,15 +90,49 @@ const uint32_t* Ppu::frame() const { return framebuffer.data(); }
 void Ppu::draw_line() {
     const uint32_t shades[4] = {0xFF9BBC0F, 0xFF8BAC0F, 0xFF306230,
                                 0xFF0F380F}; // lightest to darkest
+    if ((lcdc & 0x01) == 0) {
+        for (int x = 0; x <= 159; x++) {
+            framebuffer[line * 160 + x] = shades[0];
+        }
+        return;
+    }
 
+    uint16_t bg_map = 0x9800;
+    if ((lcdc & 0x08) != 0) {
+        bg_map = 0x9C00;
+    }
+    uint16_t window_map = 0x9800;
+    if ((lcdc & 0x40) != 0) {
+        window_map = 0x9C00;
+    }
+    bool window_on_line = (lcdc & 0x20) != 0 && line >= wy;
+    bool window_drawn = false;
     for (int x = 0; x <= 159; x++) {
         uint8_t bg_x = x + scx;
         uint8_t bg_y = line + scy;
-        uint16_t map_address = 0x9800 + (bg_y / 8) * 32 + bg_x / 8;
+        uint16_t map = bg_map;
+        if (window_on_line && x + 7 >= wx) {
+            bg_x = x + 7 - wx;
+            bg_y = window_line;
+            map = window_map;
+            window_drawn = true;
+        }
+        uint16_t map_address = map + (bg_y / 8) * 32 + bg_x / 8;
         uint8_t tile_number = read_vram(map_address);
-        uint16_t tile_address = 0x8000 + tile_number * 16;
+        uint16_t tile_address = tile_data_address(tile_number);
         uint8_t color = tile_color(tile_address, bg_x % 8, bg_y % 8);
         uint32_t shade = shades[(bgp >> (color * 2)) & 3];
         framebuffer[line * 160 + x] = shade;
+    }
+    if (window_drawn) {
+        window_line++;
+    }
+}
+
+uint16_t Ppu::tile_data_address(uint8_t tile_number) const {
+    if ((lcdc & 0x10) != 0) {
+        return 0x8000 + tile_number * 16;
+    } else {
+        return 0x9000 + static_cast<int8_t>(tile_number) * 16;
     }
 }
