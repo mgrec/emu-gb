@@ -43,7 +43,7 @@ This is a personal, non-commercial learning project. The goal is to understand h
   - [x] Show a 160 × 144 image in the window (a test pattern of the 4 shades for now)
   - [x] `PPU` class: LY and the screen timing (scanlines, VBlank and its interrupt)
   - [x] Draw the background: VRAM tiles, tile map, scrolling and the BGP palette. Blargg tests now show their result on screen. (Only the map at `9800` and the tiles at `8000` for now: the other LCDC choices come with the window layer.)
-  - [ ] Main loop at the screen's pace: 60 frames per second
+  - [x] Main loop at the screen's pace: the CPU and the screen run together, one image every 70,224 cycles, 59.7 images per second
   - [ ] The window layer
   - [ ] Sprites: OAM and the OAM DMA copy
   - [ ] Buttons
@@ -131,6 +131,8 @@ flowchart LR
 
 The CPU never talks to the other components directly: it only goes through the bus.
 
+Since step 5, this loop runs inside the window, one image at a time: the CPU runs for 70,224 cycles (one whole image, drawn by the PPU on the way), the window shows that image, then the emulator waits until the next image is due, 16.74 ms after the previous one. That makes 59.7 images per second, like the real console. Games count their time in images, so a wrong pace would make them run in slow motion or fast forward.
+
 ### Running one instruction
 
 Each call to `Cpu::step()` is one fetch, decode, execute turn:
@@ -173,7 +175,7 @@ Bits 0 to 3 are always 0. At startup F is `0xB0`: Z, H and C set.
 
 ```
 src/
-  main.cpp        entry point: loads a ROM, runs the CPU, shows the PPU's last image in the SDL3 window
+  main.cpp        entry point: loads a ROM, then runs the Game Boy in an SDL3 window, one image at a time
   cartridge.*     ROM loading (later: memory bank controllers and saves)
   bus.*           memory map: read(address) / write(address, value)
   cpu.*           SM83 CPU: registers, fetch, one case per opcode
@@ -214,11 +216,9 @@ Header checksum: 66 (OK)
 
 
 Passed
-Infinite loop at C7D2: the program has ended
-Executed 1258896 instructions
 ```
 
-Blargg's tests send their result through the serial port, the plug of the link cable: each byte written to `FF01`, then sent by writing `0x81` to `FF02`, is printed in the terminal.
+A window opens and shows the test running, at the real console's speed. Close it to quit. Blargg's tests also send their result through the serial port, the plug of the link cable: each byte written to `FF01`, then sent by writing `0x81` to `FF02`, is printed in the terminal.
 
 Run the unit tests:
 
@@ -242,7 +242,7 @@ The Doctor answers in one of two ways:
 - **`Mismatch in CPU state at line N`**: an instruction gives a wrong result. It shows the differing registers and the last instruction executed.
 - **`matched … lines, but then it ended`**: everything so far is right, and the emulator stopped on an instruction it does not know yet (`Unknown opcode XX`). That opcode is the next one to write.
 
-Test ROMs end with an instruction that jumps onto itself forever. The emulator detects it and stops (`Infinite loop at XXXX: the program has ended`). Some reference logs keep recording that loop for a while, so the Doctor may then say the log ended too soon even though the test reached its end.
+Test ROMs end with an instruction that jumps onto itself forever. When a log is written, the emulator detects it and stops (`Infinite loop at XXXX: the test has ended`), so the log does not keep growing. Without a log, it keeps looping like the real console, and the window keeps showing the result. Some reference logs keep recording that loop for a while, so the Doctor may then say the log ended too soon even though the test reached its end.
 
 ## ROMs
 

@@ -75,8 +75,7 @@ int main(int argc, char** argv) {
     std::cout << std::format("Header checksum: {:02X} ({})\n", x,
                              x == cart.read(0x014D) ? "OK" : "MISMATCH");
 
-    // 5. Run the CPU until it meets an instruction we have not written yet,
-    //    or until the program jumps onto itself forever (how test ROMs end)
+    // 5. Build the Game Boy: the bus, the CPU, and the optional Gameboy Doctor log
     Bus bus(cart);
     Cpu cpu(bus);
 
@@ -86,29 +85,7 @@ int main(int argc, char** argv) {
         bus.enable_doctor_mode(); // the reference logs expect LY to stay at 0x90
     }
 
-    int steps = 0;
-    while (true) {
-        if (log_file.is_open()) {
-            log_file << cpu.state() << '\n';
-        }
-        uint16_t pc_before = cpu.program_counter();
-        int cycles = cpu.step();
-        if (cycles == 0) {
-            break;
-        }
-        bus.tick(cycles); // the other chips advance by the same number of cycles
-        steps++;
-        // An instruction that jumps to its own address will run forever: stop here
-        if (!cpu.is_halted() && cpu.program_counter() == pc_before) {
-            std::cout << std::format("Infinite loop at {:04X}: the program has ended\n", pc_before);
-            break;
-        }
-    }
-
-    std::cout << "Executed " << steps << " instructions\n";
-    bus.tick(70224); // the CPU has stopped: let the PPU draw one last whole image
-
-    // 6. Open a window (the Game Boy screen will be drawn in it later)
+    // 6. Open a window and run the Game Boy: one image per turn, about 60 per second
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         std::cerr << "SDL_Init failed: " << SDL_GetError() << '\n';
         return 1;
@@ -118,6 +95,8 @@ int main(int argc, char** argv) {
     SDL_Texture* texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888,
                                              SDL_TEXTUREACCESS_STREAMING, 160, 144); // the film
     SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_NEAREST); // keep pixels sharp when enlarged
+    const uint64_t frame_ns = 16742706;     // one image: 70224 cycles / 4194304 Hz = 16.74 ms
+    uint64_t next_frame = SDL_GetTicksNS(); // when the next image is due, in nanoseconds
     bool running = true;
     while (running) {
         SDL_Event event;
@@ -126,12 +105,38 @@ int main(int argc, char** argv) {
                 running = false; // the window's close button was clicked
             }
         }
+        int frame_cycles = 0;
+        while (frame_cycles < 70224) {
+            if (log_file.is_open()) {
+                log_file << cpu.state() << '\n';
+            }
+            uint16_t pc_before = cpu.program_counter();
+            int cycles = cpu.step();
+            if (cycles == 0) {
+                running = false;
+                break;
+            }
+            bus.tick(cycles);
+            frame_cycles = frame_cycles + cycles;
+            // Gameboy Doctor log: test ROMs end by jumping onto themselves forever.
+            // Stop there, or the log would keep growing until the window is closed.
+            if (log_file.is_open() && !cpu.is_halted() && cpu.program_counter() == pc_before) {
+                std::cout << std::format("Infinite loop at {:04X}: the test has ended\n",
+                                         pc_before);
+                running = false;
+                break;
+            }
+        }
         SDL_UpdateTexture(texture, nullptr, bus.frame(),
                           160 * 4);                             // copy our pixels onto the film
         SDL_RenderClear(renderer);                              // wipe the screen
         SDL_RenderTexture(renderer, texture, nullptr, nullptr); // project the film, enlarged
         SDL_RenderPresent(renderer);                            // show the result
-        SDL_Delay(16);                                          // about 60 times per second
+        next_frame += frame_ns; // wait only what is left until the next image is due
+        uint64_t now = SDL_GetTicksNS();
+        if (now < next_frame) {
+            SDL_DelayNS(next_frame - now);
+        }
     }
     SDL_DestroyTexture(texture);
     SDL_DestroyRenderer(renderer);
