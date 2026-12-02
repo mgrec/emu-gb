@@ -125,6 +125,25 @@ TEST_CASE("Bus: LY (FF44) comes from the PPU, which rings VBlank through IF") {
     CHECK((bus.read(0xFF0F) & 0x01) != 0); // the VBlank interrupt is requested
 }
 
+TEST_CASE("Bus: the screen registers LCDC, SCY, SCX and BGP live in the PPU") {
+    Cartridge cart;
+    Bus bus(cart);
+    CHECK(bus.read(0xFF40) == 0x91); // values left by the boot ROM
+    CHECK(bus.read(0xFF42) == 0x00);
+    CHECK(bus.read(0xFF43) == 0x00);
+    CHECK(bus.read(0xFF47) == 0xFC);
+    bus.write(0xFF40, 0x81);
+    bus.write(0xFF42, 0x12);
+    bus.write(0xFF43, 0x34);
+    bus.write(0xFF47, 0xE4); // the palette Pokemon Red writes at 3DDC
+    CHECK(bus.read(0xFF40) == 0x81);
+    CHECK(bus.read(0xFF42) == 0x12);
+    CHECK(bus.read(0xFF43) == 0x34);
+    CHECK(bus.read(0xFF47) == 0xE4);
+    CHECK(bus.read(0xFF41) == 0x00); // the registers in between are not the PPU's yet
+    CHECK(bus.read(0xFF46) == 0x00);
+}
+
 TEST_CASE("Bus: in Gameboy Doctor mode, LY always reads 0x90") {
     // Gameboy Doctor's reference logs were recorded with LY stuck at 0x90
     Cartridge cart;

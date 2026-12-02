@@ -42,7 +42,7 @@ This is a personal, non-commercial learning project. The goal is to understand h
   - [x] Open a window with SDL3
   - [x] Show a 160 × 144 image in the window (a test pattern of the 4 shades for now)
   - [x] `PPU` class: LY and the screen timing (scanlines, VBlank and its interrupt)
-  - [ ] Draw the background: VRAM tiles, tile map, scrolling
+  - [x] Draw the background: VRAM tiles, tile map, scrolling and the BGP palette. Blargg tests now show their result on screen. (Only the map at `9800` and the tiles at `8000` for now: the other LCDC choices come with the window layer.)
   - [ ] Main loop at the screen's pace: 60 frames per second
   - [ ] The window layer
   - [ ] Sprites: OAM and the OAM DMA copy
@@ -66,7 +66,6 @@ flowchart LR
 
     subgraph BUS["Bus: the memory map"]
         direction TB
-        VRAM["VRAM<br/>8000-9FFF"]
         WRAM["WRAM<br/>C000-DFFF<br/>(echo E000-FDFF)"]
         OAM["OAM<br/>FE00-FE9F"]
         IO["I/O registers<br/>FF00-FF7F"]
@@ -75,7 +74,8 @@ flowchart LR
 
     BUS -- "0000-7FFF" --> CART["Cartridge<br/>ROM"]
 
-    IO -.-> PPU["PPU<br/><i>step 5</i>"]
+    BUS -- "8000-9FFF" --> PPU["PPU + VRAM<br/><i>step 5</i>"]
+    IO -.-> PPU
     IO -.-> TIMER["Timer<br/><i>step 4</i>"]
     IO -.-> APU["APU<br/><i>step 7</i>"]
 
@@ -83,7 +83,7 @@ flowchart LR
     class APU planned
 ```
 
-Dashed boxes are not written yet. The RAM areas are plain byte arrays inside the bus. Each component takes over its own I/O registers: `FF04-FF07` already go to the timer, and reading `FF44` (LY) asks the PPU which line the screen is drawing. The other registers are plain storage for now. Later, for example, writing to `FF46` will start a copy into the OAM.
+Dashed boxes are not written yet. The RAM areas are plain byte arrays inside the bus, except the VRAM: it lives in the PPU, which reads it all the time to draw. Each component takes over its own I/O registers: `FF04-FF07` go to the timer; `FF40`, `FF42`, `FF43` and `FF47` (LCDC, SCY, SCX, BGP) and `FF44` (LY, the line being drawn) go to the PPU. The other registers are plain storage for now. Later, for example, writing to `FF46` will start a copy into the OAM.
 
 ### Following one read
 
@@ -108,13 +108,13 @@ The echo area `E000-FDFF` reaches the same chip, so `0xE005 - 0xE000 = 5` lands 
 | Range | Size | Area | Used for | Status |
 |---|---|---|---|---|
 | `0000-7FFF` | 32 KiB | Cartridge ROM | the game's code and data | ✅ read |
-| `8000-9FFF` | 8 KiB | VRAM | tiles (8×8 pixel drawings) and background maps | ✅ |
+| `8000-9FFF` | 8 KiB | VRAM | tiles (8×8 pixel drawings) and background maps | ✅ in the PPU |
 | `A000-BFFF` | 8 KiB | Cartridge RAM | battery-backed saves | step 6 |
 | `C000-DFFF` | 8 KiB | WRAM | the game's working memory | ✅ |
 | `E000-FDFF` | | Echo RAM | mirror of `C000-DDFF` | ✅ |
 | `FE00-FE9F` | 160 B | OAM | 40 sprites × 4 bytes (Y, X, tile, options) | ✅ |
 | `FEA0-FEFF` | | Unusable | reads `0xFF` | ✅ |
-| `FF00-FF7F` | 128 B | I/O registers | joypad, serial, timer, sound, screen | ✅ timer and LY wired, the rest storage only |
+| `FF00-FF7F` | 128 B | I/O registers | joypad, serial, timer, sound, screen | ✅ timer and screen registers wired, the rest storage only |
 | `FF80-FFFE` | 127 B | HRAM | small fast RAM inside the CPU | ✅ |
 | `FFFF` | 1 B | IE | which interrupts are enabled | ✅ |
 
@@ -173,11 +173,11 @@ Bits 0 to 3 are always 0. At startup F is `0xB0`: Z, H and C set.
 
 ```
 src/
-  main.cpp        entry point: loads a ROM, runs the CPU, shows a test image in the SDL3 window
+  main.cpp        entry point: loads a ROM, runs the CPU, shows the PPU's last image in the SDL3 window
   cartridge.*     ROM loading (later: memory bank controllers and saves)
   bus.*           memory map: read(address) / write(address, value)
   cpu.*           SM83 CPU: registers, fetch, one case per opcode
-  ppu.*           PPU: LY, the scanline timing and the VBlank interrupt (drawing comes next)
+  ppu.*           PPU: VRAM, LY, the scanline timing, the VBlank interrupt and the background
   timer.*         timer: DIV, TIMA, TMA, TAC and the timer interrupt
   apu.*           planned: sound
   joypad.*        planned: buttons

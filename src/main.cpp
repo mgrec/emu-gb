@@ -6,7 +6,6 @@
 #include "cpu.h"
 #include <fstream>
 #include <SDL3/SDL.h>
-#include <array>
 
 int main(int argc, char** argv) {
     // 1. Check that a ROM path was given on the command line
@@ -107,6 +106,7 @@ int main(int argc, char** argv) {
     }
 
     std::cout << "Executed " << steps << " instructions\n";
+    bus.tick(70224); // the CPU has stopped: let the PPU draw one last whole image
 
     // 6. Open a window (the Game Boy screen will be drawn in it later)
     if (!SDL_Init(SDL_INIT_VIDEO)) {
@@ -118,16 +118,6 @@ int main(int argc, char** argv) {
     SDL_Texture* texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888,
                                              SDL_TEXTUREACCESS_STREAMING, 160, 144); // the film
     SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_NEAREST); // keep pixels sharp when enlarged
-    std::array<uint32_t, 160 * 144> pixels{};                // the image, row after row
-    const uint32_t shades[4] = {0xFF9BBC0F, 0xFF8BAC0F, 0xFF306230,
-                                0xFF0F380F}; // lightest to darkest
-
-    for (uint16_t x = 0; x <= 159; x++) {
-        for (uint16_t y = 0; y <= 143; y++) {
-            pixels[y * 160 + x] = shades[x / 40];
-        }
-    }
-
     bool running = true;
     while (running) {
         SDL_Event event;
@@ -136,7 +126,7 @@ int main(int argc, char** argv) {
                 running = false; // the window's close button was clicked
             }
         }
-        SDL_UpdateTexture(texture, nullptr, pixels.data(),
+        SDL_UpdateTexture(texture, nullptr, bus.frame(),
                           160 * 4);                             // copy our pixels onto the film
         SDL_RenderClear(renderer);                              // wipe the screen
         SDL_RenderTexture(renderer, texture, nullptr, nullptr); // project the film, enlarged

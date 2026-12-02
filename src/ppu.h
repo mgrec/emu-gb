@@ -1,12 +1,26 @@
 #pragma once
 #include <cstdint>
+#include <array>
 
 class Ppu {
 public:
     bool tick(int cycles);
     uint8_t ly() const;
+    uint8_t read_vram(uint16_t address) const;
+    void write_vram(uint16_t address, uint8_t value);
+    uint8_t read(uint16_t address) const;        // FF40, FF42, FF43 and FF47.
+    void write(uint16_t address, uint8_t value); // FF40, FF42, FF43 and FF47.
+    const uint32_t* frame() const; // the finished image: 160 x 144 colors, row after row
 
 private:
     uint8_t line = 0;
     int line_cycles = 0;
+    std::array<uint8_t, 0x2000> vram{};
+    uint8_t lcdc = 0x91;
+    uint8_t scy = 0;
+    uint8_t scx = 0;
+    uint8_t bgp = 0xFC;
+    uint8_t tile_color(uint16_t tile_address, int x, int y) const; // color number 0-3 of one pixel
+    std::array<uint32_t, 160 * 144> framebuffer{};                 // the image being drawn
+    void draw_line(); // draws line LY of the background into the framebuffer
 };

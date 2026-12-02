@@ -25,7 +25,7 @@ uint8_t Bus::read(uint16_t address) const {
     }
 
     if (address >= 0x8000 && address <= 0x9FFF) {
-        return vram[address - 0x8000];
+        return ppu.read_vram(address);
     }
 
     if (address >= 0xFE00 && address <= 0xFE9F) {
@@ -41,6 +41,10 @@ uint8_t Bus::read(uint16_t address) const {
 
     if (address >= 0xFF04 && address <= 0xFF07) {
         return timer.read(address); // DIV, TIMA, TMA and TAC live in the timer
+    }
+
+    if (address == 0xFF40 || address == 0xFF42 || address == 0xFF43 || address == 0xFF47) {
+        return ppu.read(address);
     }
 
     if (address >= 0xFF00 && address <= 0xFF7F) {
@@ -68,7 +72,7 @@ void Bus::write(uint16_t address, uint8_t value) {
     }
 
     if (address >= 0x8000 && address <= 0x9FFF) {
-        vram[address - 0x8000] = value;
+        ppu.write_vram(address, value);
     }
 
     if (address >= 0xFE00 && address <= 0xFE9F) {
@@ -77,6 +81,10 @@ void Bus::write(uint16_t address, uint8_t value) {
 
     if (address >= 0xFF04 && address <= 0xFF07) {
         timer.write(address, value); // DIV, TIMA, TMA and TAC live in the timer
+    }
+
+    if (address == 0xFF40 || address == 0xFF42 || address == 0xFF43 || address == 0xFF47) {
+        ppu.write(address, value);
     }
 
     if (address >= 0xFF00 && address <= 0xFF7F) {
@@ -98,3 +106,5 @@ void Bus::tick(int cycles) {
 }
 
 void Bus::enable_doctor_mode() { doctor_mode = true; }
+
+const uint32_t* Bus::frame() const { return ppu.frame(); }
