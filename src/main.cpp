@@ -84,6 +84,7 @@ int main(int argc, char** argv) {
     std::ofstream log_file;
     if (argc >= 3) {
         log_file.open(argv[2]);
+        bus.enable_doctor_mode(); // the reference logs expect LY to stay at 0x90
     }
 
     int steps = 0;

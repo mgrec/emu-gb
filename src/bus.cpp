@@ -33,7 +33,10 @@ uint8_t Bus::read(uint16_t address) const {
     }
 
     if (address == 0xFF44) {
-        return 0x90;
+        if (doctor_mode) {
+            return 0x90; // the line Gameboy Doctor's reference logs were recorded with
+        }
+        return ppu.ly();
     }
 
     if (address >= 0xFF04 && address <= 0xFF07) {
@@ -89,4 +92,9 @@ void Bus::tick(int cycles) {
     if (timer.tick(cycles)) {
         io[0x0F] = static_cast<uint8_t>(io[0x0F] | 0x04); // the timer rang: IF bit 2
     }
+    if (ppu.tick(cycles)) {
+        io[0x0F] = static_cast<uint8_t>(io[0x0F] | 0x01);
+    }
 }
+
+void Bus::enable_doctor_mode() { doctor_mode = true; }

@@ -109,16 +109,33 @@ TEST_CASE("Bus: I/O registers FF00-FF7F keep what is written") {
     CHECK(bus.read(0xFF7F) == 0x99);
 }
 
-TEST_CASE("Bus: LY (FF44) always reads 0x90 until the PPU exists") {
-    // No PPU yet: the screen "stays" at line 144, the start of VBlank,
-    // which is what Gameboy Doctor's reference logs expect.
+TEST_CASE("Bus: LY (FF44) comes from the PPU, which rings VBlank through IF") {
     Cartridge cart;
     Bus bus(cart);
-    CHECK(bus.read(0xFF44) == 0x90);
-    bus.write(0xFF44, 0x12);
-    CHECK(bus.read(0xFF44) == 0x90);
+    CHECK(bus.read(0xFF44) == 0);
+    bus.tick(456);
+    CHECK(bus.read(0xFF44) == 1);
+    bus.write(0xFF44, 0x12); // LY is read-only: the game cannot change it
+    CHECK(bus.read(0xFF44) == 1);
     CHECK(bus.read(0xFF43) == 0x00); // its neighbours are plain I/O storage
     CHECK(bus.read(0xFF45) == 0x00);
+    CHECK((bus.read(0xFF0F) & 0x01) == 0);
+    bus.tick(456 * 143); // up to line 144
+    CHECK(bus.read(0xFF44) == 144);
+    CHECK((bus.read(0xFF0F) & 0x01) != 0); // the VBlank interrupt is requested
+}
+
+TEST_CASE("Bus: in Gameboy Doctor mode, LY always reads 0x90") {
+    // Gameboy Doctor's reference logs were recorded with LY stuck at 0x90
+    Cartridge cart;
+    Bus bus(cart);
+    bus.enable_doctor_mode();
+    CHECK(bus.read(0xFF44) == 0x90);
+    bus.tick(456 * 10);
+    CHECK(bus.read(0xFF44) == 0x90);       // the PPU moved, but LY does not show it
+    CHECK((bus.read(0xFF0F) & 0x01) == 0); // and VBlank still rings at the real line 144
+    bus.tick(456 * 134);
+    CHECK((bus.read(0xFF0F) & 0x01) != 0);
 }
 
 TEST_CASE("Bus: HRAM FF80-FFFE keeps what is written") {

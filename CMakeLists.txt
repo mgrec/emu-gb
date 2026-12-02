@@ -31,6 +31,7 @@ add_library(emu_core STATIC
     src/bus.cpp
     src/cpu.cpp
     src/timer.cpp
+    src/ppu.cpp
 )
 # Anything that links emu_core can #include "bus.h", "cartridge.h"...
 target_include_directories(emu_core PUBLIC src)
@@ -75,6 +76,7 @@ add_executable(emu-gb-tests
     tests/test_bus.cpp
     tests/test_cpu.cpp
     tests/test_timer.cpp
+    tests/test_ppu.cpp
 )
 target_link_libraries(emu-gb-tests PRIVATE emu_core doctest::doctest)
 

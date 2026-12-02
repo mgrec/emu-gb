@@ -41,7 +41,7 @@ This is a personal, non-commercial learning project. The goal is to understand h
 - [ ] **5. PPU (graphics)**: background, window, sprites. Validated with `dmg-acid2`, then a real game.
   - [x] Open a window with SDL3
   - [x] Show a 160 × 144 image in the window (a test pattern of the 4 shades for now)
-  - [ ] `PPU` class: LY and the screen timing (scanlines, VBlank and its interrupt)
+  - [x] `PPU` class: LY and the screen timing (scanlines, VBlank and its interrupt)
   - [ ] Draw the background: VRAM tiles, tile map, scrolling
   - [ ] Main loop at the screen's pace: 60 frames per second
   - [ ] The window layer
@@ -80,10 +80,10 @@ flowchart LR
     IO -.-> APU["APU<br/><i>step 7</i>"]
 
     classDef planned stroke-dasharray: 5 5
-    class CPU,PPU,TIMER,APU planned
+    class APU planned
 ```
 
-Dashed boxes are not written yet. For now, the RAM areas and the I/O registers are plain byte arrays inside the bus. Later, each component will take over its own registers. For example, writing to `FF46` will start a copy into the OAM, and reading `FF44` will return the line the screen is drawing.
+Dashed boxes are not written yet. The RAM areas are plain byte arrays inside the bus. Each component takes over its own I/O registers: `FF04-FF07` already go to the timer, and reading `FF44` (LY) asks the PPU which line the screen is drawing. The other registers are plain storage for now. Later, for example, writing to `FF46` will start a copy into the OAM.
 
 ### Following one read
 
@@ -114,7 +114,7 @@ The echo area `E000-FDFF` reaches the same chip, so `0xE005 - 0xE000 = 5` lands 
 | `E000-FDFF` | | Echo RAM | mirror of `C000-DDFF` | ✅ |
 | `FE00-FE9F` | 160 B | OAM | 40 sprites × 4 bytes (Y, X, tile, options) | ✅ |
 | `FEA0-FEFF` | | Unusable | reads `0xFF` | ✅ |
-| `FF00-FF7F` | 128 B | I/O registers | joypad, serial, timer, sound, screen | ✅ storage only |
+| `FF00-FF7F` | 128 B | I/O registers | joypad, serial, timer, sound, screen | ✅ timer and LY wired, the rest storage only |
 | `FF80-FFFE` | 127 B | HRAM | small fast RAM inside the CPU | ✅ |
 | `FFFF` | 1 B | IE | which interrupts are enabled | ✅ |
 
@@ -177,7 +177,7 @@ src/
   cartridge.*     ROM loading (later: memory bank controllers and saves)
   bus.*           memory map: read(address) / write(address, value)
   cpu.*           SM83 CPU: registers, fetch, one case per opcode
-  ppu.*           planned: graphics
+  ppu.*           PPU: LY, the scanline timing and the VBlank interrupt (drawing comes next)
   timer.*         timer: DIV, TIMA, TMA, TAC and the timer interrupt
   apu.*           planned: sound
   joypad.*        planned: buttons
@@ -234,6 +234,8 @@ ctest --test-dir build --output-on-failure
 ./build/emu-gb "path/to/cpu_instrs/individual/01-special.gb" cpu.log
 python3 path/to/gameboy-doctor cpu.log cpu_instrs 1
 ```
+
+The reference logs were recorded with LY (`FF44`) stuck at `0x90`. So when the log argument is given, the bus switches to "Doctor mode": LY always reads `0x90`. Without it, LY comes from the PPU.
 
 The Doctor answers in one of two ways:
 
