@@ -40,7 +40,7 @@ This is a personal, non-commercial learning project. The goal is to understand h
   - [x] Blargg `02-interrupts` passes: **all 11 `cpu_instrs` tests pass**
 - [ ] **5. PPU (graphics)**: background, window, sprites. Validated with `dmg-acid2`, then a real game.
   - [x] Open a window with SDL3
-  - [ ] Show a 160 × 144 image in the window
+  - [x] Show a 160 × 144 image in the window (a test pattern of the 4 shades for now)
   - [ ] `PPU` class: LY and the screen timing (scanlines, VBlank and its interrupt)
   - [ ] Draw the background: VRAM tiles, tile map, scrolling
   - [ ] Main loop at the screen's pace: 60 frames per second
@@ -173,7 +173,7 @@ Bits 0 to 3 are always 0. At startup F is `0xB0`: Z, H and C set.
 
 ```
 src/
-  main.cpp        entry point: loads a ROM, runs the CPU, opens the SDL3 window
+  main.cpp        entry point: loads a ROM, runs the CPU, shows a test image in the SDL3 window
   cartridge.*     ROM loading (later: memory bank controllers and saves)
   bus.*           memory map: read(address) / write(address, value)
   cpu.*           SM83 CPU: registers, fetch, one case per opcode
