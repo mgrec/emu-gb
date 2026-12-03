@@ -4,6 +4,7 @@
 #include <cstdint>
 #include "ppu.h"
 #include "timer.h"
+#include "joypad.h"
 
 class Bus {
 public:
@@ -13,6 +14,7 @@ public:
     void tick(int cycles);         // time passes for the chips on the bus
     void enable_doctor_mode();     // LY always reads 0x90, like Gameboy Doctor's reference logs
     const uint32_t* frame() const; // the PPU's finished image
+    void set_buttons(uint8_t directions, uint8_t actions); // the keyboard's state, 1 = pressed
 
 private:
     bool doctor_mode = false;
@@ -23,4 +25,5 @@ private:
     std::array<uint8_t, 0x80> io{};
     Timer timer;
     Ppu ppu;
+    Joypad joypad;
 };

@@ -35,7 +35,7 @@ TEST_CASE("Bus: RAM areas start at zero") {
     CHECK(bus.read(0x8000) == 0x00); // VRAM
     CHECK(bus.read(0xC000) == 0x00); // WRAM
     CHECK(bus.read(0xFE00) == 0x00); // OAM
-    CHECK(bus.read(0xFF00) == 0x00); // I/O
+    CHECK(bus.read(0xFF01) == 0x00); // I/O
     CHECK(bus.read(0xFF80) == 0x00); // HRAM
     CHECK(bus.read(0xFFFF) == 0x00); // IE
 }
@@ -99,11 +99,11 @@ TEST_CASE("Bus: FEA0-FEFF is unusable") {
 TEST_CASE("Bus: I/O registers FF00-FF7F keep what is written") {
     Cartridge cart;
     Bus bus(cart);
-    bus.write(0xFF00, 0x30);
+    bus.write(0xFF01, 0x30); // serial data
     bus.write(0xFF02, 0x81); // serial control: Blargg prints its results this way
     bus.write(0xFF46, 0xC3); // OAM DMA: Pokemon Red writes C3 here
     bus.write(0xFF7F, 0x99);
-    CHECK(bus.read(0xFF00) == 0x30);
+    CHECK(bus.read(0xFF01) == 0x30);
     CHECK(bus.read(0xFF02) == 0x81);
     CHECK(bus.read(0xFF46) == 0xC3);
     CHECK(bus.read(0xFF7F) == 0x99);
@@ -235,4 +235,15 @@ TEST_CASE("Bus: writing XX to FF46 copies XX00-XX9F into the OAM (DMA)") {
     CHECK(bus.read(0xFE00) == 0x01); // first byte: sprite 0's Y
     CHECK(bus.read(0xFE50) == 0x51);
     CHECK(bus.read(0xFE9F) == 0xA0); // the very last byte: sprite 39's options
+}
+
+TEST_CASE("Bus: FF00 goes to the joypad, and main.cpp gives it the keyboard") {
+    Cartridge cart;
+    Bus bus(cart);
+    CHECK(bus.read(0xFF00) == 0xFF); // nothing selected, nothing pressed
+    bus.set_buttons(0x02, 0x08);     // left; Start
+    bus.write(0xFF00, 0x20);         // the game picks the arrows
+    CHECK(bus.read(0xFF00) == 0xED); // bit 1 (left) is 0
+    bus.write(0xFF00, 0x10);         // then the action buttons
+    CHECK(bus.read(0xFF00) == 0xD7); // bit 3 (Start) is 0
 }

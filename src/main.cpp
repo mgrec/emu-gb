@@ -105,6 +105,34 @@ int main(int argc, char** argv) {
                 running = false; // the window's close button was clicked
             }
         }
+        const bool* keys = SDL_GetKeyboardState(nullptr);
+        uint8_t directions = 0;
+        uint8_t actions = 0;
+        if (keys[SDL_SCANCODE_RIGHT]) {
+            directions = directions | 0x01;
+        }
+        if (keys[SDL_SCANCODE_LEFT]) {
+            directions = directions | 0x02;
+        }
+        if (keys[SDL_SCANCODE_UP]) {
+            directions = directions | 0x04;
+        }
+        if (keys[SDL_SCANCODE_DOWN]) {
+            directions = directions | 0x08;
+        }
+        if (keys[SDL_SCANCODE_X]) {
+            actions = actions | 0x01;
+        }
+        if (keys[SDL_SCANCODE_Z]) {
+            actions = actions | 0x02;
+        }
+        if (keys[SDL_SCANCODE_BACKSPACE]) {
+            actions = actions | 0x04;
+        }
+        if (keys[SDL_SCANCODE_RETURN]) {
+            actions = actions | 0x08;
+        }
+        bus.set_buttons(directions, actions);
         int frame_cycles = 0;
         while (frame_cycles < 70224) {
             if (log_file.is_open()) {

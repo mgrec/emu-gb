@@ -43,6 +43,10 @@ uint8_t Bus::read(uint16_t address) const {
         return timer.read(address); // DIV, TIMA, TMA and TAC live in the timer
     }
 
+    if (address == 0xFF00) {
+        return joypad.read();
+    }
+
     if (address == 0xFF40 || address == 0xFF42 || address == 0xFF43 || address == 0xFF47 ||
         address == 0xFF4A || address == 0xFF4B || address == 0xFF48 || address == 0xFF49) {
         return ppu.read(address);
@@ -78,6 +82,10 @@ void Bus::write(uint16_t address, uint8_t value) {
 
     if (address >= 0xFE00 && address <= 0xFE9F) {
         ppu.write_oam(address, value);
+    }
+
+    if (address == 0xFF00) {
+        joypad.write(value);
     }
 
     if (address >= 0xFF04 && address <= 0xFF07) {
@@ -118,3 +126,7 @@ void Bus::tick(int cycles) {
 void Bus::enable_doctor_mode() { doctor_mode = true; }
 
 const uint32_t* Bus::frame() const { return ppu.frame(); }
+
+void Bus::set_buttons(uint8_t directions, uint8_t actions) {
+    joypad.set_buttons(directions, actions);
+}
