@@ -29,7 +29,7 @@ uint8_t Bus::read(uint16_t address) const {
     }
 
     if (address >= 0xFE00 && address <= 0xFE9F) {
-        return oam[address - 0xFE00];
+        return ppu.read_oam(address);
     }
 
     if (address == 0xFF44) {
@@ -44,7 +44,7 @@ uint8_t Bus::read(uint16_t address) const {
     }
 
     if (address == 0xFF40 || address == 0xFF42 || address == 0xFF43 || address == 0xFF47 ||
-        address == 0xFF4A || address == 0xFF4B) {
+        address == 0xFF4A || address == 0xFF4B || address == 0xFF48 || address == 0xFF49) {
         return ppu.read(address);
     }
 
@@ -77,7 +77,7 @@ void Bus::write(uint16_t address, uint8_t value) {
     }
 
     if (address >= 0xFE00 && address <= 0xFE9F) {
-        oam[address - 0xFE00] = value;
+        ppu.write_oam(address, value);
     }
 
     if (address >= 0xFF04 && address <= 0xFF07) {
@@ -85,8 +85,16 @@ void Bus::write(uint16_t address, uint8_t value) {
     }
 
     if (address == 0xFF40 || address == 0xFF42 || address == 0xFF43 || address == 0xFF47 ||
-        address == 0xFF4A || address == 0xFF4B) {
+        address == 0xFF4A || address == 0xFF4B || address == 0xFF48 || address == 0xFF49) {
         ppu.write(address, value);
+    }
+
+    if (address == 0xFF46) {
+        uint16_t source = value << 8;
+        for (int i = 0; i <= 159; i++) {
+            uint8_t val_source = read(source + i);
+            ppu.write_oam(0xFE00 + i, val_source);
+        }
     }
 
     if (address >= 0xFF00 && address <= 0xFF7F) {

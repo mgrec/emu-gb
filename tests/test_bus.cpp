@@ -146,6 +146,12 @@ TEST_CASE("Bus: the screen registers LCDC, SCY, SCX and BGP live in the PPU") {
     bus.write(0xFF4B, 0x07);
     CHECK(bus.read(0xFF4A) == 0x90);
     CHECK(bus.read(0xFF4B) == 0x07);
+    bus.write(0xFF48, 0xD2); // OBP0 and OBP1: the sprite palettes
+    bus.write(0xFF49, 0x1E);
+    CHECK(bus.read(0xFF48) == 0xD2);
+    CHECK(bus.read(0xFF49) == 0x1E);
+    CHECK(bus.read(0xFF47) == 0xE4); // BGP untouched by the sprite palettes
+    CHECK(bus.read(0xFF4A) == 0x90);
     CHECK(bus.read(0xFF41) == 0x00); // the registers in between are not the PPU's yet
     CHECK(bus.read(0xFF46) == 0x00);
 }
@@ -216,4 +222,17 @@ TEST_CASE("Bus: FF04-FF07 reach the timer, which rings through IF") {
     CHECK(bus.read(0xFF04) == 0x02); // DIV moved with the same cycles
     bus.write(0xFF04, 0x55);
     CHECK(bus.read(0xFF04) == 0x00);
+}
+
+TEST_CASE("Bus: writing XX to FF46 copies XX00-XX9F into the OAM (DMA)") {
+    Cartridge cart;
+    Bus bus(cart);
+    for (int i = 0; i < 0xA0; i++) {
+        bus.write(static_cast<uint16_t>(0xC300 + i),
+                  static_cast<uint8_t>(i + 1)); // like Pokemon Red's sprites at C300
+    }
+    bus.write(0xFF46, 0xC3);
+    CHECK(bus.read(0xFE00) == 0x01); // first byte: sprite 0's Y
+    CHECK(bus.read(0xFE50) == 0x51);
+    CHECK(bus.read(0xFE9F) == 0xA0); // the very last byte: sprite 39's options
 }

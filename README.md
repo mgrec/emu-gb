@@ -45,7 +45,7 @@ This is a personal, non-commercial learning project. The goal is to understand h
   - [x] Draw the background: VRAM tiles, tile map, scrolling and the BGP palette. Blargg tests now show their result on screen.
   - [x] Main loop at the screen's pace: the CPU and the screen run together, one image every 70,224 cycles, 59.7 images per second
   - [x] The window layer (WY, WX and its own line counter) and the rest of LCDC: both tile maps (`9800` / `9C00`), both tile layouts (`8000` / `8800`), background and screen on/off
-  - [ ] Sprites: OAM and the OAM DMA copy
+  - [x] Sprites: OAM and the OAM DMA copy (`FF46`), 8×8 and 8×16 sprites, flips, OBP0/OBP1 palettes, transparency, priority behind the background, at most 10 per line
   - [ ] Buttons
   - [ ] `dmg-acid2`, then Tetris playable
 - [ ] **6. Memory bank controllers** (MBC1, MBC3, MBC5) and battery saves, up to Pokémon Red/Blue
@@ -67,14 +67,13 @@ flowchart LR
     subgraph BUS["Bus: the memory map"]
         direction TB
         WRAM["WRAM<br/>C000-DFFF<br/>(echo E000-FDFF)"]
-        OAM["OAM<br/>FE00-FE9F"]
         IO["I/O registers<br/>FF00-FF7F"]
         HRAM["HRAM + IE<br/>FF80-FFFF"]
     end
 
     BUS -- "0000-7FFF" --> CART["Cartridge<br/>ROM"]
 
-    BUS -- "8000-9FFF" --> PPU["PPU + VRAM<br/><i>step 5</i>"]
+    BUS -- "8000-9FFF, FE00-FE9F" --> PPU["PPU + VRAM + OAM<br/><i>step 5</i>"]
     IO -.-> PPU
     IO -.-> TIMER["Timer<br/><i>step 4</i>"]
     IO -.-> APU["APU<br/><i>step 7</i>"]
@@ -83,7 +82,7 @@ flowchart LR
     class APU planned
 ```
 
-Dashed boxes are not written yet. The RAM areas are plain byte arrays inside the bus, except the VRAM: it lives in the PPU, which reads it all the time to draw. Each component takes over its own I/O registers: `FF04-FF07` go to the timer; `FF40`, `FF42`, `FF43`, `FF47`, `FF4A` and `FF4B` (LCDC, SCY, SCX, BGP, WY, WX) and `FF44` (LY, the line being drawn) go to the PPU. The other registers are plain storage for now. Later, for example, writing to `FF46` will start a copy into the OAM.
+Dashed boxes are not written yet. The RAM areas are plain byte arrays inside the bus, except the VRAM and the OAM: they live in the PPU, which reads them all the time to draw. Each component takes over its own I/O registers: `FF04-FF07` go to the timer; `FF40`, `FF42`, `FF43` and `FF47` to `FF4B` (LCDC, SCY, SCX, BGP, OBP0, OBP1, WY, WX) and `FF44` (LY, the line being drawn) go to the PPU. Writing `XX` to `FF46` copies `XX00-XX9F` into the OAM (the DMA copy games use to update their sprites). The other registers are plain storage for now.
 
 ### Following one read
 
@@ -112,7 +111,7 @@ The echo area `E000-FDFF` reaches the same chip, so `0xE005 - 0xE000 = 5` lands 
 | `A000-BFFF` | 8 KiB | Cartridge RAM | battery-backed saves | step 6 |
 | `C000-DFFF` | 8 KiB | WRAM | the game's working memory | ✅ |
 | `E000-FDFF` | | Echo RAM | mirror of `C000-DDFF` | ✅ |
-| `FE00-FE9F` | 160 B | OAM | 40 sprites × 4 bytes (Y, X, tile, options) | ✅ |
+| `FE00-FE9F` | 160 B | OAM | 40 sprites × 4 bytes (Y, X, tile, options) | ✅ in the PPU |
 | `FEA0-FEFF` | | Unusable | reads `0xFF` | ✅ |
 | `FF00-FF7F` | 128 B | I/O registers | joypad, serial, timer, sound, screen | ✅ timer and screen registers wired, the rest storage only |
 | `FF80-FFFE` | 127 B | HRAM | small fast RAM inside the CPU | ✅ |
@@ -179,7 +178,7 @@ src/
   cartridge.*     ROM loading (later: memory bank controllers and saves)
   bus.*           memory map: read(address) / write(address, value)
   cpu.*           SM83 CPU: registers, fetch, one case per opcode
-  ppu.*           PPU: VRAM, LY, the scanline timing, the VBlank interrupt, the background and the window
+  ppu.*           PPU: VRAM, OAM, LY, the scanline timing, the VBlank interrupt, the background, the window and the sprites
   timer.*         timer: DIV, TIMA, TMA, TAC and the timer interrupt
   apu.*           planned: sound
   joypad.*        planned: buttons

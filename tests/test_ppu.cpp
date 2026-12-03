@@ -267,3 +267,159 @@ TEST_CASE("PPU: LCDC bit 7 off stops the screen at line 0, without VBlank") {
     CHECK(ppu.ly() == 1);
     CHECK(ppu.tick(456 * 143)); // and VBlank rings again at line 144
 }
+
+// --- Sprites ----------------------------------------------------------------
+
+namespace {
+// One OAM entry: screen position + 16 / + 8, tile number, options
+void set_sprite(Ppu& ppu, int index, int y, int x, uint8_t tile, uint8_t options) {
+    uint16_t address = static_cast<uint16_t>(0xFE00 + index * 4);
+    ppu.write_oam(address, static_cast<uint8_t>(y));
+    ppu.write_oam(static_cast<uint16_t>(address + 1), static_cast<uint8_t>(x));
+    ppu.write_oam(static_cast<uint16_t>(address + 2), tile);
+    ppu.write_oam(static_cast<uint16_t>(address + 3), options);
+}
+
+// Tile 3 (8030-803F): only its top-left pixel is colored (color 1)
+void put_corner_tile(Ppu& ppu) {
+    ppu.write_vram(0x8030, 0x80);
+    ppu.write_vram(0x8031, 0x00);
+}
+
+// A PPU with sprites on, the normal palettes and test tiles 1 and 3
+void setup_sprites(Ppu& ppu) {
+    put_test_tile(ppu);
+    put_corner_tile(ppu);
+    ppu.write(0xFF40, 0x93); // 0x91 + bit 1: sprites on, 8x8
+    ppu.write(0xFF47, 0xE4);
+    ppu.write(0xFF48, 0xE4); // OBP0: color n -> shade n
+    ppu.write(0xFF49, 0x1B); // OBP1: reversed, color n -> shade 3 - n
+}
+
+// Draws line `target` (and every line before it)
+void draw_until(Ppu& ppu, int target) { ppu.tick(456 * (target + 1)); }
+} // namespace
+
+TEST_CASE("PPU sprites: drawn at (X - 8, Y - 16), color 0 is transparent") {
+    Ppu ppu;
+    setup_sprites(ppu);
+    set_sprite(ppu, 0, 16 + 4, 8 + 10, 0x01, 0x00); // tile 1 at screen (10, 4)
+    draw_until(ppu, 4);
+    const uint32_t* frame = ppu.frame();
+    CHECK(frame[4 * 160 + 10] == lightest); // color 0: transparent, the (empty) background shows
+    CHECK(frame[4 * 160 + 11] == dark);     // color 2
+    CHECK(frame[4 * 160 + 12] == darkest);  // color 3
+    CHECK(frame[3 * 160 + 11] == lightest); // the line above the sprite
+}
+
+TEST_CASE("PPU sprites: transparent pixels let a dark background show") {
+    Ppu ppu;
+    setup_sprites(ppu);
+    ppu.write_vram(0x8020, 0xFF); // tile 2, row 0: all color 3
+    ppu.write_vram(0x8021, 0xFF);
+    ppu.write_vram(0x9800, 0x02);
+    set_sprite(ppu, 0, 16, 8, 0x01, 0x00);
+    draw_until(ppu, 0);
+    CHECK(ppu.frame()[0] == darkest); // sprite color 0: the background's color 3 shows
+    CHECK(ppu.frame()[1] == dark);    // sprite color 2 on top
+}
+
+TEST_CASE("PPU sprites: flipped horizontally and vertically") {
+    Ppu ppu;
+    setup_sprites(ppu);
+    set_sprite(ppu, 0, 16, 8, 0x03, 0x20);      // X flip: the corner goes to the right
+    set_sprite(ppu, 1, 16, 8 + 20, 0x03, 0x40); // Y flip: the corner goes to the bottom
+    draw_until(ppu, 7);
+    const uint32_t* frame = ppu.frame();
+    CHECK(frame[0] == lightest);
+    CHECK(frame[7] == light);
+    CHECK(frame[20] == lightest);        // row 0 of the Y-flipped sprite is the tile's row 7
+    CHECK(frame[7 * 160 + 20] == light); // and its row 7 is the tile's row 0
+}
+
+TEST_CASE("PPU sprites: option bit 4 picks OBP1") {
+    Ppu ppu;
+    setup_sprites(ppu);
+    set_sprite(ppu, 0, 16, 8, 0x01, 0x10);
+    draw_until(ppu, 0);
+    CHECK(ppu.frame()[1] == light);    // color 2 through the reversed OBP1
+    CHECK(ppu.frame()[2] == lightest); // color 3 through the reversed OBP1
+}
+
+TEST_CASE("PPU sprites: option bit 7 hides the sprite behind background colors 1-3") {
+    Ppu ppu;
+    setup_sprites(ppu);
+    ppu.write_vram(0x8040, 0x0F); // tile 4, row 0: left half color 0, right half color 1
+    ppu.write_vram(0x8041, 0x00);
+    ppu.write_vram(0x9800, 0x04);
+    ppu.write_vram(0x8050, 0xFF); // tile 5, row 0: all color 3
+    ppu.write_vram(0x8051, 0xFF);
+    set_sprite(ppu, 0, 16, 8, 0x05, 0x80); // behind the background
+    draw_until(ppu, 0);
+    CHECK(ppu.frame()[0] == darkest); // background color 0: the sprite shows
+    CHECK(ppu.frame()[4] == light);   // background color 1: the background stays
+}
+
+TEST_CASE("PPU sprites: when they overlap, the smaller X wins, then the first in OAM") {
+    Ppu ppu;
+    setup_sprites(ppu);
+    ppu.write_vram(0x8050, 0xFF); // tile 5, row 0: all color 3
+    ppu.write_vram(0x8051, 0xFF);
+    ppu.write_vram(0x8060, 0xFF); // tile 6, row 0: all color 1
+    ppu.write_vram(0x8061, 0x00);
+    set_sprite(ppu, 0, 16, 8 + 4, 0x05, 0x00); // later X, first in OAM
+    set_sprite(ppu, 1, 16, 8 + 0, 0x06, 0x00); // smaller X: wins where they overlap
+    set_sprite(ppu, 2, 16, 8 + 40, 0x06, 0x00);
+    set_sprite(ppu, 3, 16, 8 + 40, 0x05, 0x00); // same X as sprite 2: sprite 2 wins
+    draw_until(ppu, 0);
+    const uint32_t* frame = ppu.frame();
+    CHECK(frame[5] == light);   // sprites 0 and 1 overlap: sprite 1 (X 0) wins
+    CHECK(frame[9] == darkest); // only sprite 0
+    CHECK(frame[40] == light);  // sprites 2 and 3: sprite 2 wins
+}
+
+TEST_CASE("PPU sprites: at most 10 per line, the first ones in OAM") {
+    Ppu ppu;
+    setup_sprites(ppu);
+    ppu.write_vram(0x8050, 0xFF); // tile 5, row 0: all color 3
+    ppu.write_vram(0x8051, 0xFF);
+    for (int i = 0; i < 11; i++) {
+        set_sprite(ppu, i, 16, 8 + i * 10, 0x05, 0x00);
+    }
+    draw_until(ppu, 0);
+    CHECK(ppu.frame()[90] == darkest);   // the 10th sprite
+    CHECK(ppu.frame()[100] == lightest); // the 11th is not drawn
+}
+
+TEST_CASE("PPU sprites: hidden while LCDC bit 1 is off") {
+    Ppu ppu;
+    setup_sprites(ppu);
+    ppu.write(0xFF40, 0x91);
+    set_sprite(ppu, 0, 16, 8, 0x01, 0x00);
+    draw_until(ppu, 0);
+    CHECK(ppu.frame()[1] == lightest);
+}
+
+TEST_CASE("PPU sprites: 8x16 uses an even tile on top and the next one below") {
+    Ppu ppu;
+    setup_sprites(ppu);
+    ppu.write(0xFF40, 0x97);      // 0x93 + bit 2: 8x16 sprites
+    ppu.write_vram(0x8040, 0xFF); // tile 4, row 0: all color 1
+    ppu.write_vram(0x8041, 0x00);
+    ppu.write_vram(0x8050, 0x00); // tile 5, row 0: all color 2
+    ppu.write_vram(0x8051, 0xFF);
+    set_sprite(ppu, 0, 16, 8, 0x05, 0x00); // odd number: the hardware uses 4 and 5
+    draw_until(ppu, 8);
+    CHECK(ppu.frame()[0] == light);      // line 0: tile 4, row 0
+    CHECK(ppu.frame()[8 * 160] == dark); // line 8: tile 5, row 0
+}
+
+TEST_CASE("PPU sprites: partly above the screen when Y is below 16") {
+    Ppu ppu;
+    setup_sprites(ppu);
+    ppu.write_vram(0x803C, 0xFF); // tile 3, row 6: all color 1
+    ppu.write_vram(0x803D, 0x00);
+    set_sprite(ppu, 0, 10, 8, 0x03, 0x00); // top at line -6
+    draw_until(ppu, 0);
+    CHECK(ppu.frame()[3] == light); // line 0 shows the tile's row 6
+}

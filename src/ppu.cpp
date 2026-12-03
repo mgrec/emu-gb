@@ -13,6 +13,7 @@ bool Ppu::tick(int cycles) {
         line_cycles = line_cycles - 456;
         if (line < 144) {
             draw_line();
+            draw_sprites();
         }
         line++;
         if (line == 144) {
@@ -44,6 +45,10 @@ uint8_t Ppu::read(uint16_t address) const {
             return wy;
         case 0xFF4B:
             return wx;
+        case 0xFF48:
+            return obp0;
+        case 0xFF49:
+            return obp1;
         default:
             return bgp;
     }
@@ -65,6 +70,12 @@ void Ppu::write(uint16_t address, uint8_t value) {
             break;
         case 0xFF4B:
             wx = value;
+            break;
+        case 0xFF48:
+            obp0 = value;
+            break;
+        case 0xFF49:
+            obp1 = value;
             break;
         default:
             bgp = value;
@@ -93,6 +104,7 @@ void Ppu::draw_line() {
     if ((lcdc & 0x01) == 0) {
         for (int x = 0; x <= 159; x++) {
             framebuffer[line * 160 + x] = shades[0];
+            bg_colors[x] = 0;
         }
         return;
     }
@@ -121,6 +133,7 @@ void Ppu::draw_line() {
         uint8_t tile_number = read_vram(map_address);
         uint16_t tile_address = tile_data_address(tile_number);
         uint8_t color = tile_color(tile_address, bg_x % 8, bg_y % 8);
+        bg_colors[x] = color;
         uint32_t shade = shades[(bgp >> (color * 2)) & 3];
         framebuffer[line * 160 + x] = shade;
     }
@@ -134,5 +147,79 @@ uint16_t Ppu::tile_data_address(uint8_t tile_number) const {
         return 0x8000 + tile_number * 16;
     } else {
         return 0x9000 + static_cast<int8_t>(tile_number) * 16;
+    }
+}
+
+uint8_t Ppu::read_oam(uint16_t address) const { return oam[address - 0xFE00]; }
+
+void Ppu::write_oam(uint16_t address, uint8_t value) { oam[address - 0xFE00] = value; }
+
+void Ppu::draw_sprites() {
+    const uint32_t shades[4] = {0xFF9BBC0F, 0xFF8BAC0F, 0xFF306230,
+                                0xFF0F380F}; // lightest to darkest
+    if ((lcdc & 0x02) == 0) {
+        return;
+    }
+    int height = 8;
+    if (lcdc & 0x04) {
+        height = 16;
+    }
+    std::array<int, 10> found{};
+    int count = 0;
+    for (int i = 0; i <= 39; i++) {
+        int sprite_y = oam[i * 4] - 16;
+        if (line >= sprite_y && line < sprite_y + height) {
+            found[count] = i;
+            count++;
+            if (count == 10) {
+                break;
+            }
+        }
+    }
+    for (int x = 0; x <= 159; x++) {
+        int best = -1;
+        int best_x = 0;
+        uint8_t best_color = 0;
+        for (int n = 0; n < count; n++) {
+            int i = found[n];
+            int sprite_x = oam[i * 4 + 1] - 8;
+            if (x < sprite_x || x >= sprite_x + 8) {
+                continue;
+            }
+            uint8_t attributes = oam[i * 4 + 3];
+            int px = x - sprite_x;
+            int py = line - (oam[i * 4] - 16);
+            if ((attributes & 0x20) != 0) {
+                px = 7 - px;
+            }
+            if ((attributes & 0x40) != 0) {
+                py = height - 1 - py;
+            }
+            uint8_t tile = oam[i * 4 + 2];
+            if (height == 16) {
+                tile = tile & 0xFE;
+            }
+            uint8_t color = tile_color(0x8000 + tile * 16, px, py);
+            if (color == 0) {
+                continue;
+            }
+            if (best == -1 || sprite_x < best_x) {
+                best = i;
+                best_x = sprite_x;
+                best_color = color;
+            }
+        }
+        if (best == -1) {
+            continue;
+        }
+        uint8_t best_attributes = oam[best * 4 + 3];
+        if ((best_attributes & 0x80) != 0 && bg_colors[x] != 0) {
+            continue;
+        }
+        uint8_t palette = obp0;
+        if ((best_attributes & 0x10) != 0) {
+            palette = obp1;
+        }
+        framebuffer[line * 160 + x] = shades[(palette >> (best_color * 2)) & 3];
     }
 }
