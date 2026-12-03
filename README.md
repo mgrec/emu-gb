@@ -47,7 +47,7 @@ This is a personal, non-commercial learning project. The goal is to understand h
   - [x] The window layer (WY, WX and its own line counter) and the rest of LCDC: both tile maps (`9800` / `9C00`), both tile layouts (`8000` / `8800`), background and screen on/off
   - [x] Sprites: OAM and the OAM DMA copy (`FF46`), 8×8 and 8×16 sprites, flips, OBP0/OBP1 palettes, transparency, priority behind the background, at most 10 per line
   - [x] Buttons: `Joypad` class behind `FF00` (the game picks the arrows or the action buttons, 0 = pressed), fed with the keyboard at every image
-  - [ ] `dmg-acid2`, then Tetris playable
+  - [ ] `dmg-acid2`, then Tetris playable. **Tetris already boots and is playable** (no sound yet); `dmg-acid2` still needs the LY=LYC interrupt
 - [ ] **6. Memory bank controllers** (MBC1, MBC3, MBC5) and battery saves, up to Pokémon Red/Blue
 - [ ] **7. APU (sound)**
 - [ ] **8. Game Boy Color**
