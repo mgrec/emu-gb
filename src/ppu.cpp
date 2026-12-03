@@ -1,13 +1,13 @@
 #include "ppu.h"
 
-bool Ppu::tick(int cycles) {
+uint8_t Ppu::tick(int cycles) {
     if ((lcdc & 0x80) == 0) {
         line = 0;
         line_cycles = 0;
         window_line = 0;
-        return false;
+        return 0;
     }
-    bool vblank = false;
+    uint8_t requests = 0;
     line_cycles = line_cycles + cycles;
     while (line_cycles >= 456) {
         line_cycles = line_cycles - 456;
@@ -17,14 +17,17 @@ bool Ppu::tick(int cycles) {
         }
         line++;
         if (line == 144) {
-            vblank = true;
+            requests = requests | 0x01;
         }
         if (line == 154) {
             line = 0;
             window_line = 0;
         }
+        if (line == lyc && (stat & 0x40) != 0) {
+            requests = requests | 0x02;
+        }
     }
-    return vblank;
+    return requests;
 }
 
 uint8_t Ppu::ly() const { return line; }
@@ -49,6 +52,13 @@ uint8_t Ppu::read(uint16_t address) const {
             return obp0;
         case 0xFF49:
             return obp1;
+        case 0xFF45:
+            return lyc;
+        case 0xFF41:
+            if (line == lyc) {
+                return 0x80 | stat | 0x04;
+            }
+            return 0x80 | stat;
         default:
             return bgp;
     }
@@ -76,6 +86,12 @@ void Ppu::write(uint16_t address, uint8_t value) {
             break;
         case 0xFF49:
             obp1 = value;
+            break;
+        case 0xFF45:
+            lyc = value;
+            break;
+        case 0xFF41:
+            stat = value & 0x78;
             break;
         default:
             bgp = value;

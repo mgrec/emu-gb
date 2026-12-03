@@ -4,7 +4,7 @@
 
 class Ppu {
 public:
-    bool tick(int cycles);
+    uint8_t tick(int cycles); // interrupts to request: bit 0 VBlank, bit 1 STAT
     uint8_t ly() const;
     uint8_t read_vram(uint16_t address) const;
     void write_vram(uint16_t address, uint8_t value);
@@ -27,7 +27,9 @@ private:
     uint8_t wx = 0;
     uint8_t obp0 = 0xFF;
     uint8_t obp1 = 0xFF;
-    uint8_t window_line = 0;                                       // the window's own line counter
+    uint8_t lyc = 0;         // FF45: the line that rings the STAT interrupt
+    uint8_t stat = 0;        // FF41: bit 6 = ring when LY = LYC (bits 3-6 writable)
+    uint8_t window_line = 0; // the window's own line counter
     uint8_t tile_color(uint16_t tile_address, int x, int y) const; // color number 0-3 of one pixel
     uint16_t
     tile_data_address(uint8_t tile_number) const;  // where a background or window tile starts

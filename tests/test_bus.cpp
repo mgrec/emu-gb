@@ -152,7 +152,6 @@ TEST_CASE("Bus: the screen registers LCDC, SCY, SCX and BGP live in the PPU") {
     CHECK(bus.read(0xFF49) == 0x1E);
     CHECK(bus.read(0xFF47) == 0xE4); // BGP untouched by the sprite palettes
     CHECK(bus.read(0xFF4A) == 0x90);
-    CHECK(bus.read(0xFF41) == 0x00); // the registers in between are not the PPU's yet
     CHECK(bus.read(0xFF46) == 0x00);
 }
 
@@ -246,4 +245,16 @@ TEST_CASE("Bus: FF00 goes to the joypad, and main.cpp gives it the keyboard") {
     CHECK(bus.read(0xFF00) == 0xED); // bit 1 (left) is 0
     bus.write(0xFF00, 0x10);         // then the action buttons
     CHECK(bus.read(0xFF00) == 0xD7); // bit 3 (Start) is 0
+}
+
+TEST_CASE("Bus: the PPU's STAT interrupt (LY = LYC) sets IF bit 1") {
+    Cartridge cart;
+    Bus bus(cart);
+    bus.write(0xFF45, 10);   // LYC: ring at line 10
+    bus.write(0xFF41, 0x40); // STAT bit 6: the LY = LYC interrupt is on
+    bus.tick(456 * 9);
+    CHECK((bus.read(0xFF0F) & 0x02) == 0);
+    bus.tick(456); // LY becomes 10
+    CHECK((bus.read(0xFF0F) & 0x02) != 0);
+    CHECK(bus.read(0xFF41) == 0xC4); // bit 7 always 1, bit 6 as written, bit 2: LY = LYC
 }

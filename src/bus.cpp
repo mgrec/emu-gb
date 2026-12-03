@@ -48,7 +48,8 @@ uint8_t Bus::read(uint16_t address) const {
     }
 
     if (address == 0xFF40 || address == 0xFF42 || address == 0xFF43 || address == 0xFF47 ||
-        address == 0xFF4A || address == 0xFF4B || address == 0xFF48 || address == 0xFF49) {
+        address == 0xFF4A || address == 0xFF4B || address == 0xFF48 || address == 0xFF49 ||
+        address == 0xFF41 || address == 0xFF45) {
         return ppu.read(address);
     }
 
@@ -93,7 +94,8 @@ void Bus::write(uint16_t address, uint8_t value) {
     }
 
     if (address == 0xFF40 || address == 0xFF42 || address == 0xFF43 || address == 0xFF47 ||
-        address == 0xFF4A || address == 0xFF4B || address == 0xFF48 || address == 0xFF49) {
+        address == 0xFF4A || address == 0xFF4B || address == 0xFF48 || address == 0xFF49 ||
+        address == 0xFF41 || address == 0xFF45) {
         ppu.write(address, value);
     }
 
@@ -118,9 +120,7 @@ void Bus::tick(int cycles) {
     if (timer.tick(cycles)) {
         io[0x0F] = static_cast<uint8_t>(io[0x0F] | 0x04); // the timer rang: IF bit 2
     }
-    if (ppu.tick(cycles)) {
-        io[0x0F] = static_cast<uint8_t>(io[0x0F] | 0x01);
-    }
+    io[0x0F] = static_cast<uint8_t>(io[0x0F] | ppu.tick(cycles));
 }
 
 void Bus::enable_doctor_mode() { doctor_mode = true; }

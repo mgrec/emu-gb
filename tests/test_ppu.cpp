@@ -423,3 +423,43 @@ TEST_CASE("PPU sprites: partly above the screen when Y is below 16") {
     draw_until(ppu, 0);
     CHECK(ppu.frame()[3] == light); // line 0 shows the tile's row 6
 }
+
+// --- LYC and STAT ------------------------------------------------------------
+
+TEST_CASE("PPU: STAT bit 2 tells whether LY equals LYC") {
+    Ppu ppu;
+    ppu.write(0xFF45, 3);
+    CHECK((ppu.read(0xFF41) & 0x04) == 0);
+    ppu.tick(456 * 3);
+    CHECK((ppu.read(0xFF41) & 0x04) != 0); // LY = 3 = LYC
+    ppu.tick(456);
+    CHECK((ppu.read(0xFF41) & 0x04) == 0);
+}
+
+TEST_CASE("PPU: only STAT bits 3 to 6 can be written, bit 7 always reads 1") {
+    Ppu ppu;
+    ppu.write(0xFF45, 99); // LY (0) is not LYC
+    ppu.write(0xFF41, 0xFF);
+    CHECK(ppu.read(0xFF41) == 0xF8);
+    ppu.write(0xFF41, 0x00);
+    CHECK(ppu.read(0xFF41) == 0x80);
+}
+
+TEST_CASE("PPU: the STAT interrupt rings when LY reaches LYC, only if STAT bit 6 is set") {
+    Ppu ppu;
+    ppu.write(0xFF45, 20);
+    CHECK((ppu.tick(456 * 20) & 0x02) == 0); // bit 6 off: no ring at line 20
+    ppu.write(0xFF41, 0x40);
+    CHECK((ppu.tick(456 * 153) & 0x02) == 0); // lines 21-153 and 0-19: no ring
+    CHECK((ppu.tick(456) & 0x02) != 0);       // line 20: ring
+    ppu.write(0xFF45, 0);
+    CHECK((ppu.tick(456 * 133) & 0x02) == 0); // lines 21-153: no ring
+    CHECK((ppu.tick(456) & 0x02) != 0);       // back to line 0: ring
+}
+
+TEST_CASE("PPU: VBlank and STAT can ring in the same tick") {
+    Ppu ppu;
+    ppu.write(0xFF45, 144);
+    ppu.write(0xFF41, 0x40);
+    CHECK(ppu.tick(456 * 144) == 0x03); // line 144: VBlank (bit 0) and LY = LYC (bit 1)
+}

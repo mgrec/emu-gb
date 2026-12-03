@@ -38,7 +38,7 @@ This is a personal, non-commercial learning project. The goal is to understand h
   - [x] TIMA, TMA and TAC, and the timer interrupt
   - [x] The timer lives on the bus: after each instruction, `bus.tick(cycles)` moves it forward and an overflow sets IF bit 2
   - [x] Blargg `02-interrupts` passes: **all 11 `cpu_instrs` tests pass**
-- [ ] **5. PPU (graphics)**: background, window, sprites. Validated with `dmg-acid2`, then a real game.
+- [x] **5. PPU (graphics)**: background, window, sprites. Validated with `dmg-acid2`, then a real game.
   - [x] Open a window with SDL3
   - [x] Show a 160 × 144 image in the window (a test pattern of the 4 shades for now)
   - [x] `PPU` class: LY and the screen timing (scanlines, VBlank and its interrupt)
@@ -47,7 +47,7 @@ This is a personal, non-commercial learning project. The goal is to understand h
   - [x] The window layer (WY, WX and its own line counter) and the rest of LCDC: both tile maps (`9800` / `9C00`), both tile layouts (`8000` / `8800`), background and screen on/off
   - [x] Sprites: OAM and the OAM DMA copy (`FF46`), 8×8 and 8×16 sprites, flips, OBP0/OBP1 palettes, transparency, priority behind the background, at most 10 per line
   - [x] Buttons: `Joypad` class behind `FF00` (the game picks the arrows or the action buttons, 0 = pressed), fed with the keyboard at every image
-  - [ ] `dmg-acid2`, then Tetris playable. **Tetris already boots and is playable** (no sound yet); `dmg-acid2` still needs the LY=LYC interrupt
+  - [x] `dmg-acid2`, then Tetris playable: with the LY=LYC interrupt (`FF45` LYC, `FF41` STAT), `dmg-acid2` matches its reference image pixel for pixel, and **Tetris is playable** (no sound yet)
 - [ ] **6. Memory bank controllers** (MBC1, MBC3, MBC5) and battery saves, up to Pokémon Red/Blue
 - [ ] **7. APU (sound)**
 - [ ] **8. Game Boy Color**
@@ -83,7 +83,7 @@ flowchart LR
     class APU planned
 ```
 
-Dashed boxes are not written yet. The RAM areas are plain byte arrays inside the bus, except the VRAM and the OAM: they live in the PPU, which reads them all the time to draw. Each component takes over its own I/O registers: `FF00` goes to the joypad; `FF04-FF07` go to the timer; `FF40`, `FF42`, `FF43` and `FF47` to `FF4B` (LCDC, SCY, SCX, BGP, OBP0, OBP1, WY, WX) and `FF44` (LY, the line being drawn) go to the PPU. Writing `XX` to `FF46` copies `XX00-XX9F` into the OAM (the DMA copy games use to update their sprites). The other registers are plain storage for now.
+Dashed boxes are not written yet. The RAM areas are plain byte arrays inside the bus, except the VRAM and the OAM: they live in the PPU, which reads them all the time to draw. Each component takes over its own I/O registers: `FF00` goes to the joypad; `FF04-FF07` go to the timer; `FF40` to `FF45` and `FF47` to `FF4B` (LCDC, STAT, SCY, SCX, LY, LYC, BGP, OBP0, OBP1, WY, WX) go to the PPU. Writing `XX` to `FF46` copies `XX00-XX9F` into the OAM (the DMA copy games use to update their sprites). The other registers are plain storage for now.
 
 ### Following one read
 
@@ -179,7 +179,7 @@ src/
   cartridge.*     ROM loading (later: memory bank controllers and saves)
   bus.*           memory map: read(address) / write(address, value)
   cpu.*           SM83 CPU: registers, fetch, one case per opcode
-  ppu.*           PPU: VRAM, OAM, LY, the scanline timing, the VBlank interrupt, the background, the window and the sprites
+  ppu.*           PPU: VRAM, OAM, LY, the scanline timing, the VBlank and LY=LYC interrupts, the background, the window and the sprites
   timer.*         timer: DIV, TIMA, TMA, TAC and the timer interrupt
   apu.*           planned: sound
   joypad.*        buttons: FF00, fed with the keyboard
